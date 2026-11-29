@@ -60,3 +60,10 @@ test('mappingsToObject ignores empty keys', () => {
     { assigned: 'open' },
   )
 })
+
+test('warranty has no Expired phase; expired warranties belong to Out of warranty', () => {
+  const phases = buildPhasesFromMaps('warranty', DEFAULT_STATUS_PHASE_MAPS.warranty)
+  assert.equal(phases.some((phase) => phase.id === 'expired'), false)
+  assert.equal(DEFAULT_STATUS_PHASE_MAPS.warranty.expired, undefined)
+  assert.ok(phases.find((phase) => phase.id === 'out_of_warranty'))
+})

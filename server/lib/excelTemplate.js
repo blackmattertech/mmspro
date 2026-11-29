@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { parseToIsoDate } from './displayDate.js'
+import { formatSheet } from '../shared/excelLayout.js'
 
 export const TEMPLATE_SHEET = 'Template'
 export const VALID_VALUES_SHEET = 'Valid values'
@@ -95,6 +96,19 @@ function quoteSheetName(name) {
   return `'${String(name).replace(/'/g, "''")}'`
 }
 
+/** Template column numbers (1-based) a Valid values column applies to. */
+function dropdownTargetColumns(templateColumns, column) {
+  const templateColByHeader = new Map(
+    templateColumns.map((header, index) => [normalizeName(header), index + 1]),
+  )
+  const targets = (column.appliesTo?.length ? column.appliesTo : [column.header])
+    .map((header) => String(header || '').trim())
+    .filter(Boolean)
+  return targets
+    .map((target) => ({ target, colNumber: templateColByHeader.get(normalizeName(target)) }))
+    .filter((item) => item.colNumber)
+}
+
 /**
  * Attach Excel list validations on Template columns that have matching Valid values.
  * Safe to call from shared and custom workbook builders.
@@ -102,9 +116,6 @@ function quoteSheetName(name) {
 export function applyTemplateDropdowns(templateSheet, templateColumns, validColumns, { dataRows = DEFAULT_DROPDOWN_ROWS } = {}) {
   if (!templateSheet || !templateColumns?.length || !validColumns?.length) return
 
-  const templateColByHeader = new Map(
-    templateColumns.map((header, index) => [normalizeName(header), index + 1]),
-  )
   const endRow = Math.max(2, Number(dataRows) || DEFAULT_DROPDOWN_ROWS)
 
   validColumns.forEach((column, validIndex) => {
@@ -113,18 +124,11 @@ export function applyTemplateDropdowns(templateSheet, templateColumns, validColu
       .filter(Boolean)
     if (!values.length) return
 
-    const targets = (column.appliesTo?.length ? column.appliesTo : [column.header])
-      .map((header) => String(header || '').trim())
-      .filter(Boolean)
-    if (!targets.length) return
-
     const validColLetter = excelColumnLetter(validIndex + 1)
     const formula = `${quoteSheetName(VALID_VALUES_SHEET)}!$${validColLetter}$2:$${validColLetter}$${values.length + 1}`
 
-    for (const target of targets) {
-      const templateColNum = templateColByHeader.get(normalizeName(target))
-      if (!templateColNum) continue
-      const templateColLetter = excelColumnLetter(templateColNum)
+    for (const { target, colNumber } of dropdownTargetColumns(templateColumns, column)) {
+      const templateColLetter = excelColumnLetter(colNumber)
       templateSheet.dataValidations.add(`${templateColLetter}2:${templateColLetter}${endRow}`, {
         type: 'list',
         allowBlank: true,
@@ -139,6 +143,31 @@ export function applyTemplateDropdowns(templateSheet, templateColumns, validColu
       })
     }
   })
+}
+
+/**
+ * Apply the standard export layout to a template workbook: bold grey frozen header,
+ * dropdown columns sized to their longest list value, long text wrapped.
+ * Used by `buildWorkbook` and by the module-specific template builders.
+ */
+export function formatTemplateSheets({
+  templateSheet,
+  templateColumns = [],
+  validSheet = null,
+  validColumns = [],
+  kinds = null,
+  minWidth = 16,
+} = {}) {
+  const extraTexts = {}
+  for (const column of validColumns) {
+    const values = (column.values || []).map((value) => String(value ?? '').trim()).filter(Boolean)
+    if (!values.length) continue
+    for (const { colNumber } of dropdownTargetColumns(templateColumns, column)) {
+      extraTexts[colNumber] = (extraTexts[colNumber] || []).concat(values)
+    }
+  }
+  if (templateSheet) formatSheet(templateSheet, { kinds, extraTexts, minWidth, autoFilter: false })
+  if (validSheet) formatSheet(validSheet, { minWidth: 18, autoFilter: false })
 }
 
 export function cellToString(value) {
@@ -204,32 +233,23 @@ export async function buildWorkbook(templateColumns, validColumns = [], {
 
   const templateSheet = workbook.addWorksheet(TEMPLATE_SHEET)
   templateSheet.addRow(templateColumns)
-  templateSheet.getRow(1).font = { bold: true }
   const samples = sampleRows || (sampleRow ? [sampleRow] : [])
   for (const sample of samples) {
     templateSheet.addRow(templateColumns.map((header) => sample[header] ?? ''))
   }
-  templateSheet.views = [{ state: 'frozen', ySplit: 1 }]
-  templateSheet.columns = templateColumns.map((header) => ({
-    width: Math.max(16, Math.min(42, header.length + 6)),
-  }))
 
   const validSheet = workbook.addWorksheet(VALID_VALUES_SHEET)
   const columns = validColumns.length
     ? validColumns
     : [{ header: 'Instructions', values: ['Fill the Template sheet using these valid values.'] }]
   validSheet.addRow(columns.map((col) => col.header))
-  validSheet.getRow(1).font = { bold: true }
-  validSheet.views = [{ state: 'frozen', ySplit: 1 }]
   const maxRows = Math.max(0, ...columns.map((col) => (col.values || []).length))
   for (let i = 0; i < maxRows; i += 1) {
     validSheet.addRow(columns.map((col) => col.values?.[i] ?? ''))
   }
-  validSheet.columns = columns.map((col) => ({
-    width: Math.max(18, Math.min(56, col.header.length + 10)),
-  }))
 
   applyTemplateDropdowns(templateSheet, templateColumns, columns, { dataRows })
+  formatTemplateSheets({ templateSheet, templateColumns, validSheet, validColumns: columns })
 
   const buffer = await workbook.xlsx.writeBuffer()
   return Buffer.from(buffer)

@@ -9,6 +9,8 @@ import { resolveProgressPercent } from './statusProgress.js'
 import { listOrgStatuses } from './orgStatusService.js'
 import { formatDisplayDate, formatDisplayDateTime } from './displayDate.js'
 import { plainTextFromRich } from './richText.js'
+import { getChecklistTemplate } from './checklistService.js'
+import { formatCurrencyAmount, resolveVendorCurrency } from '../shared/currencies.js'
 
 const COMPLETED_STATUSES = new Set(['completed', 'verified', 'closed'])
 
@@ -242,30 +244,200 @@ function layoutFieldLines(fields) {
     .map((field) => maybeLine(field.label || field.name || prettyLabel(field.id), field.value || field.display_value || field.value_text))
 }
 
-function formatChecklistValue(value) {
-  if (value == null || value === '') return null
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (Array.isArray(value)) {
-    const parts = value
-      .map((item) => (item && typeof item === 'object' ? (item.label || item.name || item.value || item.id) : item))
-      .filter((item) => item != null && item !== '')
-      .map(String)
-    return parts.length ? parts.join(', ') : null
-  }
-  if (typeof value === 'object') {
-    return value.label || value.name || value.value || value.display_value || null
-  }
-  return String(value)
+const CHECKLIST_COLUMNS = [
+  { key: 'no', label: '#', width: 0.07, align: 'center' },
+  { key: 'item', label: 'Checklist item', width: 0.5 },
+  { key: 'response', label: 'Response', width: 0.43 },
+]
+
+function hasChecklistAnswer(value) {
+  if (value === true) return true
+  if (value == null || value === false) return false
+  if (Array.isArray(value)) return value.some(hasChecklistAnswer)
+  return displayText(value, { empty: '' }).trim() !== ''
 }
 
-function checklistLines(snapshot, values) {
-  const fields = snapshot?.fields || []
-  return fields
-    .map((field) => maybeLine(
-      field.name || field.label || prettyLabel(field.id),
-      formatChecklistValue(values?.[field.id]),
-    ))
-    .filter(Boolean)
+function isChecklistFieldAnswered(field, value) {
+  if (field.field_type === 'checkbox') return value === true
+  return hasChecklistAnswer(value)
+}
+
+function checklistResponse(field, value) {
+  if (field.field_type === 'checkbox') return value === true ? 'Done' : '—'
+  if (!hasChecklistAnswer(value)) return '—'
+  return displayText(value)
+}
+
+function checklistFieldName(field) {
+  return String(field.name || field.label || prettyLabel(field.id) || 'Item')
+}
+
+/** Same grouping the checklist form uses on screen: sections in order, fields in order. */
+function checklistGroups(snapshot) {
+  const fields = Array.isArray(snapshot?.fields) ? snapshot.fields : []
+  const sections = Array.isArray(snapshot?.sections) ? snapshot.sections : []
+  const bySort = (a, b) => (a.sort_order || 0) - (b.sort_order || 0)
+  const sectioned = fields.filter((field) => field.section_id)
+  const bySection = new Map()
+  for (const field of sectioned) {
+    const list = bySection.get(field.section_id) || []
+    list.push(field)
+    bySection.set(field.section_id, list)
+  }
+  const groups = [...sections]
+    .sort(bySort)
+    .map((section) => ({
+      name: section.name || 'Checklist',
+      fields: (bySection.get(section.id) || []).sort(bySort),
+    }))
+    .filter((group) => group.fields.length > 0)
+  if (groups.length) return groups
+  return sectioned.length
+    ? [{ name: 'Inspection items', fields: [...sectioned].sort(bySort) }]
+    : []
+}
+
+/**
+ * One checklist rendered as its own PDF page: every item in a #/item/response table,
+ * grouped by checklist section. Returns null when nothing has been filled in.
+ */
+function checklistSection(snapshot, values, { label }) {
+  const groups = checklistGroups(snapshot)
+  const all = groups.flatMap((group) => group.fields)
+  if (!all.length) return null
+  const answers = values && typeof values === 'object' ? values : {}
+  const done = all.filter((field) => isChecklistFieldAnswered(field, answers[field.id])).length
+  if (!done) return null
+
+  let index = 0
+  const tables = groups.map((group) => ({
+    title: group.name,
+    columns: CHECKLIST_COLUMNS,
+    rows: group.fields.map((field) => {
+      index += 1
+      return {
+        no: String(index),
+        item: checklistFieldName(field),
+        response: checklistResponse(field, answers[field.id]),
+      }
+    }),
+  }))
+
+  return {
+    heading: `${label} — ${snapshot?.name || 'Checklist'}`,
+    pageBreakBefore: true,
+    tables,
+  }
+}
+
+const CHECKLIST_TYPE_LABELS = {
+  checkbox: 'Boolean (checkbox)',
+  dropdown: 'Dropdown',
+  radio: 'Radio button',
+  numeric: 'Number',
+  decimal: 'Decimal',
+  short_text: 'Text field',
+  multiline: 'Multi-line text',
+  date: 'Date',
+  time: 'Time',
+  image: 'Image upload',
+  signature: 'Signature',
+  qr: 'QR code scan',
+  barcode: 'Barcode scan',
+}
+
+const CHECKLIST_DEFINITION_COLUMNS = [
+  { key: 'no', label: '#', width: 0.06, align: 'center' },
+  { key: 'item', label: 'Checklist item', width: 0.38 },
+  { key: 'type', label: 'Response type', width: 0.18 },
+  { key: 'options', label: 'Options', width: 0.28 },
+  { key: 'required', label: 'Required', width: 0.1, align: 'center' },
+]
+
+function checklistDefinitionRow(field, index) {
+  const options = Array.isArray(field.options) ? field.options.filter(Boolean) : []
+  return {
+    no: String(index),
+    item: checklistFieldName(field),
+    type: CHECKLIST_TYPE_LABELS[field.field_type] || prettyLabel(field.field_type) || '—',
+    options: options.length ? options.join(', ') : '—',
+    required: field.is_required ? 'Yes' : 'No',
+  }
+}
+
+/**
+ * Checklist master export: one table per section listing every item with its
+ * response type, options and whether it is required.
+ */
+export function checklistTemplateSections(template) {
+  const bySort = (a, b) => (a.sort_order || 0) - (b.sort_order || 0)
+  const sections = [...(template?.sections || [])].sort(bySort)
+  const unsectioned = [...(template?.unsectioned_fields || [])].sort(bySort)
+
+  let index = 0
+  const tables = sections.map((item, position) => {
+    const fields = [...(item.fields || [])].sort(bySort)
+    const rows = fields.length
+      ? fields.map((field) => {
+        index += 1
+        return checklistDefinitionRow(field, index)
+      })
+      : [{ no: '—', item: 'No items in this section yet', type: '—', options: '—', required: '—' }]
+    return {
+      title: `Section ${position + 1}: ${item.name || 'Untitled'} (${fields.length} ${fields.length === 1 ? 'item' : 'items'})`,
+      columns: CHECKLIST_DEFINITION_COLUMNS,
+      rows,
+    }
+  })
+
+  if (unsectioned.length) {
+    tables.push({
+      title: `Items without a section (${unsectioned.length})`,
+      columns: CHECKLIST_DEFINITION_COLUMNS,
+      rows: unsectioned.map((field) => {
+        index += 1
+        return checklistDefinitionRow(field, index)
+      }),
+    })
+  }
+
+  const body = tables.length
+    ? { heading: 'Sections and items', tables }
+    : { heading: 'Sections and items', lines: [line('Items', 'No sections or items have been added yet.')] }
+
+  return [body]
+}
+
+/** Work order answers: the WO row, overlaid with each day's saved answers (later days win). */
+function workOrderChecklistValues(order) {
+  const merged = order?.checklist_values && typeof order.checklist_values === 'object'
+    ? { ...order.checklist_values }
+    : {}
+  const logs = [...(Array.isArray(order?.daily_logs) ? order.daily_logs : [])].sort((a, b) => (
+    String(a.log_date || '').localeCompare(String(b.log_date || ''))
+  ))
+  for (const log of logs) {
+    const dayValues = log.field_snapshot?.checklist_values
+    if (!dayValues || typeof dayValues !== 'object') continue
+    for (const [key, value] of Object.entries(dayValues)) {
+      if (hasChecklistAnswer(value)) merged[key] = value
+    }
+  }
+  return merged
+}
+
+export function checklistSections(request, order) {
+  const requestSection = request
+    ? checklistSection(request.checklist_snapshot, request.checklist_values, { label: 'Request checklist' })
+    : null
+  let orderSection = null
+  if (order) {
+    const snapshot = checklistGroups(order.checklist_snapshot).length
+      ? order.checklist_snapshot
+      : request?.checklist_snapshot
+    orderSection = checklistSection(snapshot, workOrderChecklistValues(order), { label: 'Work order checklist' })
+  }
+  return [requestSection, orderSection].filter(Boolean)
 }
 
 function timelineLines(events) {
@@ -293,7 +465,7 @@ function processExtraLines(extras) {
   }).filter(Boolean)
 }
 
-function dailyLogSections(logs, checklistSnapshot = null) {
+function dailyLogSections(logs) {
   const sorted = [...(Array.isArray(logs) ? logs : [])].sort((a, b) => (
     String(a.log_date || '').localeCompare(String(b.log_date || ''))
   ))
@@ -319,7 +491,6 @@ function dailyLogSections(logs, checklistSnapshot = null) {
       maybeLine('Work done', snap.work_done || (!hasSnap ? log.work_done : null)),
       maybeLine('Remarks', snap.remarks || (!hasSnap ? log.remarks : null)),
       ...processExtraLines(snap.process_extras),
-      ...checklistLines(checklistSnapshot, snap.checklist_values || {}),
     ])
     const table = materialTable(snap.material_rows || log.materials)
     if (!lines.length && !table) return null
@@ -402,12 +573,11 @@ function workRequestSections(request) {
     section('Request attachments', [
       maybeLine('Files', attachmentNames(request.attachments)),
     ]),
-    section('Request checklist', checklistLines(request.checklist_snapshot, request.checklist_values)),
     section('Request progress', timelineLines(request.timeline)),
   ].filter(Boolean)
 }
 
-function workOrderSections(order, { includeAsset = true, statuses = [] } = {}) {
+function workOrderSections(order, { includeAsset = true, statuses = [], companyCurrency = '' } = {}) {
   if (!order) return []
   const assignees = (order.assignees || [])
     .map((row) => [row.name, row.emp_id && `(${row.emp_id})`].filter(Boolean).join(' '))
@@ -446,13 +616,18 @@ function workOrderSections(order, { includeAsset = true, statuses = [] } = {}) {
       line('Work start', order.work_start_at),
       line('Work end', order.work_end_at),
       line('Labour count', order.labour_count),
-      maybeLine('Vendor expense', order.vendor_expense),
-      maybeLine('Vendor currency', order.vendor_currency),
+      maybeLine(
+        'Vendor expense',
+        formatCurrencyAmount(
+          order.vendor_expense,
+          resolveVendorCurrency(order.vendor_currency, companyCurrency),
+        ),
+      ),
       maybeLine('Breakdown start', order.breakdown_start_at),
       maybeLine('Breakdown end', order.breakdown_end_at),
       maybeLine('Breakdown duration (hours)', order.breakdown_duration_hours),
     ]),
-    ...dailyLogSections(order.daily_logs, order.checklist_snapshot),
+    ...dailyLogSections(order.daily_logs),
     (() => {
       const table = materialTable(
         parseMaterialRows(order.material_summary).length
@@ -480,18 +655,6 @@ function workOrderSections(order, { includeAsset = true, statuses = [] } = {}) {
     section('Supervisor verification', [
       maybeLine('Verification remarks', order.verification_remarks),
     ]),
-    (() => {
-      const daysHaveChecklist = (Array.isArray(order.daily_logs) ? order.daily_logs : []).some((log) => {
-        const snap = log.field_snapshot
-        return snap
-          && typeof snap === 'object'
-          && snap.checklist_values
-          && typeof snap.checklist_values === 'object'
-          && Object.keys(snap.checklist_values).length > 0
-      })
-      if (daysHaveChecklist) return null
-      return section('Work order checklist', checklistLines(order.checklist_snapshot, order.checklist_values))
-    })(),
     section('Attachments', [
       maybeLine('Technician photos & files', attachmentNames(order.execution_attachments || order.attachments)),
     ]),
@@ -578,7 +741,7 @@ function writeField(doc, label, value) {
 
 function cellHeight(doc, text, width, { bold = false, size = 8 } = {}) {
   doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(size)
-  return Math.max(doc.heightOfString(String(text || '—'), { width: Math.max(width - 10, 12) }) + 10, 18)
+  return Math.max(doc.heightOfString(String(text || '—'), { width: Math.max(width - 16, 12) }) + 12, 22)
 }
 
 function writeTable(doc, table) {
@@ -590,27 +753,49 @@ function writeTable(doc, table) {
   }))
   if (!cols.length) return
 
-  const drawHeader = () => {
-    const headerH = 20
-    ensureSpace(doc, headerH + 24)
-    const y = doc.y
-    let x = margin
+  const headerH = 22
+  const border = '#B8BEC8'
+  const drawGrid = (y, h) => {
     doc.save()
-    doc.rect(margin, y, width, headerH).fillColor('#F2F4F7').fill()
+    doc.lineWidth(0.5).strokeColor(border).rect(margin, y, width, h).stroke()
+    let x = margin
+    for (const col of cols.slice(0, -1)) {
+      x += col.width
+      doc.moveTo(x, y).lineTo(x, y + h).stroke()
+    }
     doc.restore()
+  }
+
+  const drawHeader = () => {
+    ensureSpace(doc, headerH + 28)
+    const y = doc.y
+    doc.save()
+    doc.rect(margin, y, width, headerH).fillColor('#E5E7EB').fill()
+    doc.restore()
+    drawGrid(y, headerH)
+    let x = margin
     for (const col of cols) {
-      doc.save()
-      doc.lineWidth(0.5).strokeColor('#D1D5DB').rect(x, y, col.width, headerH).stroke()
-      doc.restore()
       doc.font('Helvetica-Bold').fontSize(8).fillColor('#111827')
-      doc.text(col.label, x + 5, y + 6, {
-        width: col.width - 10,
+      doc.text(col.label, x + 8, y + 7, {
+        width: col.width - 16,
         align: col.align || 'left',
+        lineBreak: false,
+        ellipsis: true,
       })
       x += col.width
     }
     doc.x = margin
     doc.y = y + headerH
+  }
+
+  if (table.title) {
+    const titleH = 22
+    ensureSpace(doc, titleH + headerH + 40)
+    const y = doc.y
+    doc.font('Helvetica-Bold').fontSize(10).fillColor('#111827')
+    doc.text(String(table.title), margin, y + 6, { width, lineBreak: false, ellipsis: true })
+    doc.x = margin
+    doc.y = y + titleH
   }
 
   drawHeader()
@@ -623,14 +808,14 @@ function writeTable(doc, table) {
       drawHeader()
     }
     const y = doc.y
+    drawGrid(y, rowH)
     let x = margin
     for (const col of cols) {
-      doc.save()
-      doc.lineWidth(0.5).strokeColor('#E5E7EB').rect(x, y, col.width, rowH).stroke()
-      doc.restore()
+      const text = displayText(row[col.key])
       doc.font('Helvetica').fontSize(8).fillColor('#111827')
-      doc.text(displayText(row[col.key]), x + 5, y + 5, {
-        width: col.width - 10,
+      const textH = doc.heightOfString(text, { width: col.width - 16 })
+      doc.text(text, x + 8, y + Math.max((rowH - textH) / 2, 4), {
+        width: col.width - 16,
         align: col.align || 'left',
       })
       x += col.width
@@ -641,35 +826,68 @@ function writeTable(doc, table) {
 }
 
 function writePdf(res, { title, filename, sections, letterhead }) {
-  const doc = new PDFDocument({ margin: 48, size: 'A4' })
+  const doc = new PDFDocument({ margin: 48, size: 'A4', bufferPages: true })
   res.setHeader('Content-Type', 'application/pdf')
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
   doc.pipe(res)
-  drawLetterhead(doc, letterhead)
+  const drawPageHeader = () => {
+    drawLetterhead(doc, letterhead)
+    doc.fillColor('#6B7280').font('Helvetica').fontSize(9)
+      .text(title, doc.page.margins.left, doc.y, { width: doc.page.width - doc.page.margins.left * 2 })
+    doc.moveDown(0.8)
+  }
+  // Every page repeats the same letterhead and document title.
+  doc.on('pageAdded', drawPageHeader)
+  drawPageHeader()
   const margin = doc.page.margins.left
   const width = doc.page.width - margin * 2
-  doc.fillColor('#111827').font('Helvetica-Bold').fontSize(16).text(title, { width })
-  doc.moveDown(0.8)
   for (const item of sections || []) {
+    const tables = (item?.tables || (item?.table ? [item.table] : []))
+      .filter((table) => table?.rows?.length)
     const hasLines = Boolean(item?.lines?.length)
-    const hasTable = Boolean(item?.table?.rows?.length)
+    const hasTable = tables.length > 0
     if (!item?.heading || (!hasLines && !hasTable)) continue
-    ensureSpace(doc, 36)
-    doc.font('Helvetica-Bold').fontSize(11).fillColor('#B91C1C').text(item.heading, { width })
-    doc.save()
-    doc.moveTo(margin, doc.y + 2).lineTo(margin + width, doc.y + 2).lineWidth(0.6).strokeColor('#FECACA').stroke()
-    doc.restore()
-    doc.moveDown(0.45)
+    if (item.pageBreakBefore) {
+      doc.addPage()
+    }
+    ensureSpace(doc, 40)
+    doc.font('Helvetica-Bold').fontSize(14).fillColor('#111827').text(item.heading, margin, doc.y, { width })
+    doc.moveDown(0.6)
     for (const [label, value] of item.lines || []) {
       writeField(doc, label, value)
     }
-    if (hasTable) {
-      if (hasLines) doc.moveDown(0.2)
-      writeTable(doc, item.table)
-    }
+    tables.forEach((table, index) => {
+      if (index === 0 && hasLines) doc.moveDown(0.2)
+      if (index > 0) doc.moveDown(0.5)
+      writeTable(doc, table)
+    })
     doc.moveDown(0.35)
   }
+  drawPageFooters(doc)
   doc.end()
+}
+
+/** Thin rule and "Page X of Y" on every page; written after layout so the total is known. */
+function drawPageFooters(doc) {
+  const range = doc.bufferedPageRange()
+  const margin = doc.page.margins.left
+  const width = doc.page.width - margin * 2
+  for (let i = range.start; i < range.start + range.count; i += 1) {
+    doc.switchToPage(i)
+    const bottomMargin = doc.page.margins.bottom
+    doc.page.margins.bottom = 0 // keep footer text from triggering a new page
+    const y = doc.page.height - 40
+    doc.save()
+    doc.moveTo(margin, y).lineTo(margin + width, y).lineWidth(0.5).strokeColor('#D1D5DB').stroke()
+    doc.restore()
+    doc.font('Helvetica').fontSize(8).fillColor('#6B7280')
+    doc.text(`Page ${i - range.start + 1} of ${range.count}`, margin, y + 8, {
+      width,
+      align: 'right',
+      lineBreak: false,
+    })
+    doc.page.margins.bottom = bottomMargin
+  }
 }
 
 function fieldLines(row, keys) {
@@ -777,16 +995,30 @@ async function loadWorkOrderDocument(orgId, id) {
     }
   }
 
-  const woStatuses = await listOrgStatuses(orgId, 'work_order', { includeInactive: true })
+  const [woStatuses, companyCurrency] = await Promise.all([
+    listOrgStatuses(orgId, 'work_order', { includeInactive: true }),
+    loadOrgCurrency(orgId),
+  ])
 
   return {
     title: order.wo_number || 'Work order',
     filename: `${order.wo_number || 'work-order'}.pdf`,
     sections: [
       ...workRequestSections(request),
-      ...workOrderSections(order, { includeAsset: !request, statuses: woStatuses }),
+      ...workOrderSections(order, { includeAsset: !request, statuses: woStatuses, companyCurrency }),
+      ...checklistSections(request, order),
     ],
   }
+}
+
+async function loadOrgCurrency(orgId) {
+  const { data, error } = await supabaseAdmin
+    .from('organizations')
+    .select('currency')
+    .eq('id', orgId)
+    .maybeSingle()
+  if (error) throw error
+  return data?.currency || ''
 }
 
 async function loadWorkRequestDocument(orgId, id) {
@@ -804,16 +1036,18 @@ async function loadWorkRequestDocument(orgId, id) {
     throw httpError('The report is available after this work request is completed.', 409)
   }
 
-  const woStatuses = order
-    ? await listOrgStatuses(orgId, 'work_order', { includeInactive: true })
-    : []
+  const [woStatuses, companyCurrency] = await Promise.all([
+    order ? listOrgStatuses(orgId, 'work_order', { includeInactive: true }) : Promise.resolve([]),
+    loadOrgCurrency(orgId),
+  ])
 
   return {
     title: request.request_number || 'Work request',
     filename: `${request.request_number || 'work-request'}.pdf`,
     sections: [
       ...workRequestSections(request),
-      ...workOrderSections(order, { includeAsset: !request, statuses: woStatuses }),
+      ...workOrderSections(order, { includeAsset: !request, statuses: woStatuses, companyCurrency }),
+      ...checklistSections(request, order),
     ],
   }
 }
@@ -831,6 +1065,16 @@ async function loadSimple(orgId, table, id, titleKey, filename, keys) {
     title: data[titleKey] || filename,
     filename: `${filename}.pdf`,
     sections: [{ heading: 'Record', lines: fieldLines(data, keys) }],
+  }
+}
+
+async function loadChecklistDocument(orgId, id) {
+  const template = await getChecklistTemplate(orgId, id)
+  const safeName = String(template.name || 'checklist').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')
+  return {
+    title: template.name || 'Checklist',
+    filename: `${safeName || 'checklist'}.pdf`,
+    sections: checklistTemplateSections(template),
   }
 }
 
@@ -858,7 +1102,7 @@ async function buildRecordDocument(orgId, moduleKey, id) {
   if (moduleKey === 'vendor') return loadSimple(orgId, 'vendors', id, 'name', 'vendor', ['vendor_code', 'name', 'contact_person', 'email', 'mobile', 'city'])
   if (moduleKey === 'area') return loadSimple(orgId, 'areas', id, 'name', 'area', ['name', 'code', 'is_active'])
   if (moduleKey === 'work_center') return loadSimple(orgId, 'work_centers', id, 'name', 'work-center', ['name', 'code', 'description', 'is_active'])
-  if (moduleKey === 'checklist') return loadSimple(orgId, 'checklist_templates', id, 'name', 'checklist', ['name', 'description', 'module_key', 'version', 'is_active'])
+  if (moduleKey === 'checklist') return loadChecklistDocument(orgId, id)
   if (moduleKey === 'org_status') return loadSimple(orgId, 'org_statuses', id, 'name', 'status', ['name', 'key', 'entity_type', 'is_active'])
   throw httpError('This record cannot be exported.', 404)
 }

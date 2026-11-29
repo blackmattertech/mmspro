@@ -14,6 +14,7 @@ import {
 import {
   collectWarrantyRecipientIds,
   normalizeWarrantyItems,
+  planResponsibleRecipients,
 } from './warrantyItemNormalize.js'
 
 test('normalizeReminderMode defaults to one_time', () => {
@@ -192,4 +193,38 @@ test('collectWarrantyRecipientIds prefers creator+dept and falls back to admins'
     }).sort(),
     ['admin1', 'admin2'],
   )
+})
+
+test('planResponsibleRecipients notifies the responsible person with an account', () => {
+  assert.deepEqual(
+    planResponsibleRecipients({ profile_id: 'p1', email: 'a@x.com', name: 'Asha', is_active: true }),
+    { profileIds: ['p1'], email: null },
+  )
+})
+
+test('planResponsibleRecipients emails a responsible person without an account', () => {
+  assert.deepEqual(
+    planResponsibleRecipients({ profile_id: null, email: ' a@x.com ', name: 'Asha', is_active: true }),
+    { profileIds: [], email: { to: 'a@x.com', name: 'Asha' } },
+  )
+  assert.deepEqual(
+    planResponsibleRecipients({ email: 'a@x.com' }),
+    { profileIds: [], email: { to: 'a@x.com', name: 'a@x.com' } },
+  )
+})
+
+test('planResponsibleRecipients returns null when the person cannot be reached', () => {
+  assert.equal(planResponsibleRecipients(null), null)
+  assert.equal(planResponsibleRecipients({ profile_id: 'p1', is_active: false }), null)
+  assert.equal(planResponsibleRecipients({ profile_id: null, email: '  ' }), null)
+})
+
+test('normalizeWarrantyItems keeps the product serial and responsible person', () => {
+  const [item] = normalizeWarrantyItems([{
+    product_name: 'Pump',
+    serial_number: '  SN-9 ',
+    responsible_employee_id: 'emp-1',
+  }])
+  assert.equal(item.serial_number, 'SN-9')
+  assert.equal(item.responsible_employee_id, 'emp-1')
 })

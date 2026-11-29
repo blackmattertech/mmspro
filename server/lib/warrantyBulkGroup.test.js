@@ -23,6 +23,13 @@ function matchVendor(value) {
   return vendor
 }
 
+function matchEmployee(value) {
+  if (String(value || '').trim() !== 'Asha') {
+    throw new Error(value ? `Unknown responsible person "${value}"` : 'Responsible person is required')
+  }
+  return { id: 'emp-1' }
+}
+
 function row(rowNumber, values) {
   return { rowNumber, rowValues: values }
 }
@@ -41,9 +48,10 @@ function base(overrides = {}) {
     'Model / P.No': 'G120',
     Value: '85000',
     Make: 'Siemens',
-    'Purchase Date': '2026-01-15',
-    'Warranty Start': '2026-01-15',
-    'Warranty End': '2027-01-14',
+    'Serial Number': 'SN-1001',
+    'Responsible Person': 'Asha',
+    'Warranty Start': '2026-01-16',
+    'Warranty End': '2027-01-15',
     'Warranty Period (months)': '12',
     'Expiry Notification (days)': '30',
     Remarks: 'Main drive',
@@ -56,7 +64,7 @@ test('groups the same vendor, PO, and invoice into one purchase', () => {
     row(2, base({ 'Product Name': 'VFD Panel', Value: '85000' })),
     row(3, base({ 'Product Name': 'HMI', Value: '45000', 'Model / P.No': 'KTP700' })),
     row(4, base({ 'Product Name': 'PLC', Value: '62000', 'Model / P.No': 'S7-1200' })),
-  ], matchVendor)
+  ], matchVendor, matchEmployee)
 
   assert.equal(plan.errors.length, 0)
   assert.equal(plan.groups.length, 1)
@@ -78,7 +86,7 @@ test('does not group rows that share only a PO number', () => {
     row(2, base({ 'Invoice Number': 'INV-001', 'Product Name': 'VFD Panel' })),
     row(3, base({ 'Invoice Number': 'INV-002', 'Product Name': 'HMI' })),
     row(4, base({ Vendor: 'ABB', 'Invoice Number': 'INV-001', 'Product Name': 'PLC' })),
-  ], matchVendor)
+  ], matchVendor, matchEmployee)
 
   assert.equal(plan.errors.length, 0)
   assert.equal(plan.groups.length, 3)
@@ -93,7 +101,7 @@ test('keeps a purchase together when one of its rows is invalid', () => {
     row(2, base({ 'Product Name': 'VFD Panel' })),
     row(3, base({ 'Product Name': 'HMI', Value: 'not-a-number' })),
     row(4, base({ Vendor: 'ABB', 'PO Number': 'PO-002', 'Invoice Number': 'INV-002', 'Product Name': 'Drive' })),
-  ], matchVendor)
+  ], matchVendor, matchEmployee)
 
   assert.equal(plan.groups.filter((group) => !group.blocked).length, 1)
   assert.equal(plan.groups.find((group) => group.vendor.name === 'Siemens').blocked, true)
@@ -111,11 +119,11 @@ test('reports the row, field, and a correction for invalid values', () => {
       'PO Number': '',
       'Invoice Number': '',
       Value: 'abc',
-      'Purchase Date': '32/13/2026',
+      'PO Date': '32/13/2026',
       'Warranty Period (months)': '12 months',
       'Expiry Notification (days)': '-1',
     })),
-  ], matchVendor)
+  ], matchVendor, matchEmployee)
 
   const fields = plan.errors.map((error) => error.field).join(' ')
   assert.match(fields, /Vendor/)
@@ -131,11 +139,11 @@ test('does not treat a repeated item as a new line on the same purchase', () => 
     product_name: 'VFD Panel',
     model_part_no: 'G120',
     value: '85000.00',
-    purchase_date: '2026-01-15',
+    serial_number: 'SN-1',
   }]
   const incoming = [
-    { product_name: 'VFD Panel', model_part_no: 'G120', value: 85000, purchase_date: '2026-01-15' },
-    { product_name: 'HMI', model_part_no: 'KTP700', value: 45000, purchase_date: '2026-01-15' },
+    { product_name: 'VFD Panel', model_part_no: 'G120', value: 85000, serial_number: 'SN-1' },
+    { product_name: 'HMI', model_part_no: 'KTP700', value: 45000, serial_number: 'SN-2' },
   ]
   const fresh = takeNewItems(existing, incoming)
   assert.deepEqual(fresh.map((item) => item.product_name), ['HMI'])
@@ -148,4 +156,42 @@ test('parses ISO and day-month dates and numeric values', () => {
   assert.equal(parseImportDate('31/02/2026').error, true)
   assert.equal(parseImportDecimal('₹85,000').value, 85000)
   assert.equal(parseImportDecimal('abc').error, true)
+})
+
+test('requires a serial number on every item', () => {
+  const plan = planWarrantyImport([
+    row(2, base({ 'Serial Number': '' })),
+  ], matchVendor, matchEmployee)
+
+  assert.ok(plan.errors.some((error) => error.row === 2 && /Serial Number/.test(error.field)))
+  assert.equal(plan.groups[0].blocked, true)
+})
+
+test('rejects a warranty start before the invoice date and accepts the invoice date itself', () => {
+  const early = planWarrantyImport([
+    row(2, base({ 'Warranty Start': '2026-01-15' })),
+  ], matchVendor, matchEmployee)
+  assert.ok(early.errors.some((error) => /Warranty Start/.test(error.field)))
+
+  const same = planWarrantyImport([
+    row(2, base({ 'Warranty Start': '2026-01-16' })),
+  ], matchVendor, matchEmployee)
+  assert.equal(same.errors.length, 0)
+})
+
+test('requires a responsible person and reports an unknown one', () => {
+  const ok = planWarrantyImport([
+    row(2, base({ 'Responsible Person': 'Asha' })),
+  ], matchVendor, matchEmployee)
+  assert.equal(ok.groups[0].items[0].responsible_employee_id, 'emp-1')
+
+  const bad = planWarrantyImport([
+    row(2, base({ 'Responsible Person': 'Nobody' })),
+  ], matchVendor, matchEmployee)
+  assert.ok(bad.errors.some((error) => /Responsible Person/.test(error.field)))
+
+  const blank = planWarrantyImport([
+    row(2, base({ 'Responsible Person': '' })),
+  ], matchVendor, matchEmployee)
+  assert.ok(blank.errors.some((error) => /Responsible Person/.test(error.field)))
 })

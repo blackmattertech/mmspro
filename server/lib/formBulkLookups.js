@@ -38,7 +38,7 @@ export async function loadFormMasters(orgId) {
     fetchAllRows(() => supabaseAdmin.from('org_employees').select('id, name, emp_id, location_id, department_id, is_active').eq('org_id', orgId).order('name')),
     fetchAllRows(() => supabaseAdmin.from('vendors').select('id, name, vendor_code').eq('org_id', orgId).order('name')),
     fetchAllRows(() => supabaseAdmin.from('pm_activity_types').select('id, name, is_active').eq('org_id', orgId).order('name')),
-    fetchAllRows(() => supabaseAdmin.from('checklist_templates').select('id, name, version, is_active').eq('org_id', orgId).order('name')),
+    fetchAllRows(() => supabaseAdmin.from('checklist_templates').select('id, name, is_active').eq('org_id', orgId).order('name')),
     fetchAllRows(() => supabaseAdmin.from('task_categories').select('id, name, is_active').eq('org_id', orgId).order('name')),
     fetchAllRows(() => supabaseAdmin.from('task_priorities').select('id, name, is_active').eq('org_id', orgId).order('name')),
     fetchAllRows(() => supabaseAdmin.from('task_tags').select('id, name, is_active').eq('org_id', orgId).order('name')),

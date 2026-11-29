@@ -350,7 +350,6 @@ export const WARRANTY_COLUMNS = [
   { id: 'serial_number', label: 'Serial #' },
   { id: 'make', label: 'Make' },
   { id: 'vendor', label: 'Vendor' },
-  { id: 'purchase_date', label: 'Purchase date' },
   { id: 'warranty_start', label: 'Warranty start' },
   { id: 'warranty_end', label: 'Warranty end' },
   { id: 'warranty_period_months', label: 'Period (months)' },
@@ -546,7 +545,6 @@ const REPORT_DATE_COLUMNS = new Set([
   'end_date',
   'due_date',
   'next_due_at',
-  'purchase_date',
   'warranty_start',
   'warranty_end',
 ])

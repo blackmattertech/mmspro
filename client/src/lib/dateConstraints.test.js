@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   firstFutureDateMessage,
   formatLocalDateTimeValue,
+  isBeforeMinDate,
   isFutureLocalDateTime,
   parseLocalDateTime,
 } from './dateConstraints.js'
@@ -55,4 +56,13 @@ test('formatLocalDateTimeValue matches DateField storage shape', () => {
     formatLocalDateTimeValue(new Date(2026, 10, 14, 18, 7)),
     '2026-11-14T18:07',
   )
+})
+
+test('isBeforeMinDate blocks earlier days and allows the minimum day itself', () => {
+  assert.equal(isBeforeMinDate('2026-01-14', '2026-01-15'), true)
+  assert.equal(isBeforeMinDate('2026-01-15', '2026-01-15'), false)
+  assert.equal(isBeforeMinDate('2026-01-16', '2026-01-15'), false)
+  assert.equal(isBeforeMinDate('2025-12-31', '2026-01-15T10:00'), true)
+  assert.equal(isBeforeMinDate('2026-01-01', ''), false)
+  assert.equal(isBeforeMinDate('2026-01-01', null), false)
 })

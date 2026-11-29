@@ -782,7 +782,6 @@ export default function DashboardBoard({
               { label: 'In Warranty', value: moduleKpi(modules, 'warranties', 'in_warranty') || moduleKpi(modules, 'warranties', 'active'), tone: 'green', icon: 'shield' },
               { label: 'Out of warranty', value: moduleKpi(modules, 'warranties', 'out_of_warranty'), tone: 'blue', icon: 'shield' },
               { label: 'Soon to Expired', value: moduleKpi(modules, 'warranties', 'expiring_soon'), tone: 'orange', icon: 'alert' },
-              { label: 'Expired', value: moduleKpi(modules, 'warranties', 'expired'), tone: 'red', icon: 'alert' },
             ]} />
             <p className="mini-stats__hint">Soon to Expired is the next 30 days.</p>
           </Panel>
@@ -790,7 +789,7 @@ export default function DashboardBoard({
             <GroupedBars
               series={[
                 { key: 'expiring', label: 'Expiring soon', color: '#F59E0B' },
-                { key: 'expired', label: 'Expired', color: '#E63946' },
+                { key: 'expired', label: 'Out of warranty', color: '#E63946' },
               ]}
               points={board.warranty_trend}
               empty="No warranty end dates in the last 6 months."

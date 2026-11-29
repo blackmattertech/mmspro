@@ -36,7 +36,7 @@ import {
 import { buildEquipmentTemplate } from '../../lib/equipmentBulkService.js'
 import { bufferFromBase64Upload } from '../../lib/excelTemplate.js'
 import { enqueueOrRunBulkImport, sendBulkImportResponse, wantsSyncImport } from '../../lib/bulkImportEnqueue.js'
-import { parseListControls, sendCsv } from '../../lib/listQuery.js'
+import { parseListControls, sendExcel } from '../../lib/listQuery.js'
 import { cumulativeFromOffset } from '../../shared/meterCycle.js'
 import { listEquipmentPickerCatalog } from '../../lib/workRequestService.js'
 
@@ -115,7 +115,7 @@ router.get('/', canReadPicker, async (req, res) => {
       offset,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'assets.csv', rows.items || rows || [], [
+      await sendExcel(res, 'assets.xlsx', rows.items || rows || [], [
         { label: 'Name', value: (row) => row.name },
         { label: 'Code', value: (row) => row.code },
         { label: 'QR code', value: (row) => row.qr_code },

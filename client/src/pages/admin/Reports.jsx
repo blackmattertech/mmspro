@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { getAdminReport } from '../../lib/api'
-import { downloadClientCsv } from '../../lib/clientCsv'
+import { downloadClientExcel } from '../../lib/clientExcel'
 import { formatDisplayDate } from '../../lib/displayDate'
 import { ExportCsvButton } from '../../components/shared/ListTableChrome'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import './AdminPage.css'
 import './Reports.css'
 
@@ -126,11 +127,12 @@ export default function AdminReports() {
 
         <div className="admin-reports__filters">
           <label>{key === 'users' ? 'Role' : 'Status'}
-            <select value={status} onChange={(event) => setStatus(event.target.value)}>
-              {statuses.map((item) => (
-                <option key={item.value} value={item.value}>{item.label}</option>
-              ))}
-            </select>
+            <FilterableSelect
+              value={status}
+              onChange={setStatus}
+              options={statuses}
+              allowEmpty={false}
+            />
           </label>
           <label>From
             <input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
@@ -144,9 +146,9 @@ export default function AdminReports() {
         </div>
 
         {error && <p className="admin-alert">{error}</p>}
-        {report?.truncated && <p className="admin-alert">Showing the first {report.total} rows.</p>}
+        {report?.truncated && <p className="admin-alert" data-app-error-skip="">Showing the first {report.total} rows.</p>}
         {(report?.warnings || []).map((warning) => (
-          <p key={warning} className="admin-alert">{warning}</p>
+          <p key={warning} className="admin-alert" data-app-error-skip="">{warning}</p>
         ))}
 
         <section className="admin-card admin-reports__card">
@@ -154,7 +156,7 @@ export default function AdminReports() {
             <h2 className="admin-card__title">{report?.title || 'Report'}</h2>
             <span className="admin-reports__count">{loading ? 'Loading…' : `${report?.total || 0} rows`}</span>
             <ExportCsvButton
-              onClick={() => downloadClientCsv(`${report?.title || 'report'}.csv`, report?.rows || [], (report?.columns || []).map((column) => ({
+              onClick={() => downloadClientExcel(`${report?.title || 'report'}.xlsx`, report?.rows || [], (report?.columns || []).map((column) => ({
                 label: column.label,
                 value: (row) => row[column.id],
               })))}

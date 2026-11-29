@@ -59,7 +59,6 @@ const WARRANTY_COLUMNS = [
   { id: 'make', label: 'Make' },
   { id: 'vendor', label: 'Vendor' },
   { id: 'vendor_code', label: 'Vendor ID', defaultVisible: false },
-  { id: 'purchase_date', label: 'Purchase Date' },
   { id: 'po_number', label: 'PO Number' },
   { id: 'po_date', label: 'PO Date', defaultVisible: false },
   { id: 'invoice_number', label: 'Invoice Number', defaultVisible: false },
@@ -130,7 +129,6 @@ function renderWarrantyCell(row, columnId) {
       return row.vendor_record?.vendor_code
         ? <code className="company-code">{row.vendor_record.vendor_code}</code>
         : '—'
-    case 'purchase_date':
     case 'po_date':
     case 'invoice_date':
     case 'warranty_start':
@@ -282,7 +280,7 @@ export default function WarrantyManager() {
   const filteredItems = useMemo(() => applyTableFilters(items, {
     sortBy,
     getName: (row) => row.make || row.vendor || row.po_number || joinItemField(row, 'product_name'),
-    getCreatedAt: (row) => row.purchase_date || row.created_at,
+    getCreatedAt: (row) => row.created_at,
   }), [items, sortBy])
 
   const pagedItems = filteredItems

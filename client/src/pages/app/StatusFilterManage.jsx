@@ -12,6 +12,7 @@ import {
 } from '../../lib/api-status-filters'
 import { seedReferenceData } from '../../lib/referenceDataCache'
 import PageBack from '../../components/shared/PageBack'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import { DataColumnHead, updateColumnFilter } from '../../components/shared/ListTableChrome'
 import '../../components/shared/ListTableChrome.css'
 import '../../components/company/CompanyShared.css'
@@ -235,18 +236,19 @@ export default function StatusFilterManage() {
                     </span>
                   </td>
                   <td>
-                    <select
-                      className="company-form__input company-form__input--select"
+                    <FilterableSelect
+                      className="company-form__input--select"
                       value={draft[row.key] || UNMAPPED}
                       disabled={!canEdit || saving}
-                      onChange={(e) => setMapping(row.key, e.target.value)}
+                      onChange={(next) => setMapping(row.key, next)}
+                      options={module.phases || []}
+                      getOptionValue={(phase) => phase.id}
+                      getOptionLabel={(phase) => phase.label}
+                      placeholder="Unmapped"
+                      emptyLabel="Unmapped"
                       aria-label={`Pill for ${row.name}`}
-                    >
-                      <option value={UNMAPPED}>Unmapped</option>
-                      {(module.phases || []).map((phase) => (
-                        <option key={phase.id} value={phase.id}>{phase.label}</option>
-                      ))}
-                    </select>
+                      allowEmpty
+                    />
                   </td>
                 </tr>
               ))}

@@ -1,3 +1,4 @@
+import FilterableSelect from '../ui/FilterableSelect'
 import '../company/CompanyShared.css'
 
 function buildPageList(current, total) {
@@ -41,18 +42,14 @@ export default function TablePagination({
       <div className="table-pagination__controls">
         <label className="table-pagination__page-size">
           <span className="table-pagination__page-size-label">Rows per page</span>
-          <select
-            className="table-pagination__page-size-select company-form__input--select"
+          <FilterableSelect
+            className="table-pagination__page-size-select"
             value={String(pageSize)}
-            onChange={(e) => onPageSizeChange(Number(e.target.value))}
+            onChange={(next) => onPageSizeChange(Number(next))}
+            options={pageSizeOptions}
             aria-label="Rows per page"
-          >
-            {pageSizeOptions.map((size) => (
-              <option key={size} value={String(size)}>
-                {size}
-              </option>
-            ))}
-          </select>
+            allowEmpty={false}
+          />
         </label>
 
         <nav className="table-pagination__nav" aria-label="Pages">

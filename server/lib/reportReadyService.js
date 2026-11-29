@@ -3,6 +3,7 @@ import { supabaseAdmin } from '../services/supabase.js'
 import { buildReportExport } from './reportDelivery.js'
 import { getReportCatalog, isMissingReportTable } from './reportConstants.js'
 import { hasModulePermission } from './orgPermissions.js'
+import { XLSX_CONTENT_TYPE } from '../shared/excelLayout.js'
 
 export const REPORT_READY_BUCKET = 'report-ready-assets'
 
@@ -25,14 +26,21 @@ export function buildReadyReportName({ title, period, customName } = {}) {
   return combined.slice(0, 160)
 }
 
-export function readyReportStoragePaths(orgId, readyId, pdfFilename, csvFilename) {
+/** Spreadsheet artifacts are .xlsx; rows saved before the Excel switch keep their .csv file. */
+const SHEET_EXTENSION = /\.(xlsx|csv)$/i
+
+export function readyReportContentType(filename) {
+  return /\.csv$/i.test(String(filename || '')) ? 'text/csv; charset=utf-8' : XLSX_CONTENT_TYPE
+}
+
+export function readyReportStoragePaths(orgId, readyId, pdfFilename, xlsxFilename) {
   const id = readyId || randomUUID()
   const pdfSafe = safeFilename(pdfFilename, 'report.pdf')
-  const csvSafe = safeFilename(csvFilename, 'report.csv')
+  const xlsxSafe = safeFilename(xlsxFilename, 'report.xlsx')
   return {
     readyId: id,
     pdfPath: `${orgId}/ready/${id}/${pdfSafe.endsWith('.pdf') ? pdfSafe : `${pdfSafe}.pdf`}`,
-    csvPath: `${orgId}/ready/${id}/${csvSafe.endsWith('.csv') ? csvSafe : `${csvSafe}.csv`}`,
+    xlsxPath: `${orgId}/ready/${id}/${SHEET_EXTENSION.test(xlsxSafe) ? xlsxSafe : `${xlsxSafe}.xlsx`}`,
   }
 }
 
@@ -160,15 +168,15 @@ export async function createReadyReport({
   })
 
   const readyId = randomUUID()
-  const { pdfPath, csvPath } = readyReportStoragePaths(
+  const { pdfPath, xlsxPath } = readyReportStoragePaths(
     orgId,
     readyId,
     bundle.pdfFilename,
-    bundle.csvFilename,
+    bundle.xlsxFilename,
   )
   const pdfBuffer = Buffer.isBuffer(bundle.pdf) ? bundle.pdf : Buffer.from(bundle.pdf)
-  const csvBuffer = Buffer.from(bundle.csv || '', 'utf8')
-  const byteSize = pdfBuffer.length + csvBuffer.length
+  const xlsxBuffer = Buffer.isBuffer(bundle.xlsx) ? bundle.xlsx : Buffer.from(bundle.xlsx || '')
+  const byteSize = pdfBuffer.length + xlsxBuffer.length
   const name = buildReadyReportName({
     title: bundle.title,
     period: bundle.period,
@@ -176,9 +184,11 @@ export async function createReadyReport({
 
   try {
     await uploadReadyFile(pdfPath, pdfBuffer, 'application/pdf')
-    await uploadReadyFile(csvPath, csvBuffer, 'text/csv; charset=utf-8')
+    // The bucket only allows pdf/csv/text/octet-stream mime types; the download
+    // response sets the real spreadsheet content type from the file extension.
+    await uploadReadyFile(xlsxPath, xlsxBuffer, 'application/octet-stream')
   } catch (err) {
-    await removeReadyFiles([pdfPath, csvPath]).catch(() => {})
+    await removeReadyFiles([pdfPath, xlsxPath]).catch(() => {})
     throw err
   }
 
@@ -196,9 +206,10 @@ export async function createReadyReport({
     row_count: Array.isArray(bundle.report?.rows) ? bundle.report.rows.length : 0,
     truncated: Boolean(bundle.report?.truncated),
     pdf_path: pdfPath,
-    csv_path: csvPath,
+    // Column names predate the Excel switch; they now hold the .xlsx artifact.
+    csv_path: xlsxPath,
     pdf_filename: bundle.pdfFilename,
-    csv_filename: bundle.csvFilename,
+    csv_filename: bundle.xlsxFilename,
     byte_size: byteSize,
   }
 
@@ -209,7 +220,7 @@ export async function createReadyReport({
     .single()
 
   if (error) {
-    await removeReadyFiles([pdfPath, csvPath]).catch(() => {})
+    await removeReadyFiles([pdfPath, xlsxPath]).catch(() => {})
     if (isMissingReportTable(error)) throw httpError('Ready reports are not available yet', 503)
     throw error
   }
@@ -223,13 +234,14 @@ export async function createReadyReport({
 export async function downloadReadyReport(orgId, id, format = 'pdf') {
   const row = await getReadyReport(orgId, id)
   const kind = String(format || 'pdf').toLowerCase()
-  if (kind !== 'pdf' && kind !== 'csv') throw httpError('Format must be pdf or csv')
+  // `csv` is the legacy name for the spreadsheet artifact (Excel now; old rows are still CSV).
+  if (kind !== 'pdf' && kind !== 'xlsx' && kind !== 'csv') throw httpError('Format must be pdf or xlsx')
 
   const path = kind === 'pdf' ? row.pdf_path : row.csv_path
   const filename = kind === 'pdf' ? row.pdf_filename : row.csv_filename
   const contentType = kind === 'pdf'
     ? 'application/pdf'
-    : 'text/csv; charset=utf-8'
+    : readyReportContentType(filename)
 
   const { data, error } = await supabaseAdmin.storage
     .from(REPORT_READY_BUCKET)

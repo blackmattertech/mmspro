@@ -15,11 +15,14 @@ import {
   WARRANTY_CLONE_UNIQUE_KEYS,
 } from './workRecordClone.js'
 import { normalizeWarrantyItems } from './warrantyItemNormalize.js'
+import { assertWarrantyItemRules, findReferenceViolation } from './warrantyRules.js'
+import { getScopedDepartmentId } from './orgPermissions.js'
+import { getSignedUrls } from './signedUrlCache.js'
 import { buildAssetHierarchy } from './workRequestService.js'
 
 const WARRANTY_SELECT = `
   id, org_id, serial_number,
-  purchase_date, make,
+  make,
   po_number, po_date,
   invoice_number, invoice_date,
   warranty_start, warranty_end,
@@ -34,7 +37,13 @@ const WARRANTY_SELECT = `
 
 const WARRANTY_ITEM_COLUMNS = `
   id, line_number, product_name, model_part_no, value, remarks,
-  purchase_date, make, po_number, po_date,
+  serial_number, responsible_employee_id,
+  responsible_employee:responsible_employee_id (
+    id, name, emp_id, photo_url,
+    departments!department_id ( id, name ),
+    access_role:access_role_id ( id, name )
+  ),
+  make, po_number, po_date,
   invoice_number, invoice_date,
   warranty_start, warranty_end,
   warranty_period_months, expiry_notification_days,
@@ -104,17 +113,12 @@ function rollupWarrantyFromItems(items = [], vendorPayload = {}) {
     .map((item) => item.warranty_start)
     .filter(Boolean)
     .sort()
-  const purchases = items
-    .map((item) => item.purchase_date)
-    .filter(Boolean)
-    .sort()
   const soonestEnd = ends[0] || null
   const soonestItem = items.find((item) => item.warranty_end === soonestEnd) || items[0] || null
   const firstWith = (key) => items.find((item) => item[key])?.[key] || null
 
   return {
     ...vendorPayload,
-    purchase_date: purchases[0] || null,
     make: firstWith('make'),
     po_number: firstWith('po_number'),
     po_date: firstWith('po_date'),
@@ -125,6 +129,60 @@ function rollupWarrantyFromItems(items = [], vendorPayload = {}) {
     warranty_period_months: soonestItem?.warranty_period_months ?? null,
     expiry_notification_days: soonestItem?.expiry_notification_days ?? null,
   }
+}
+
+async function loadDepartmentsById(orgId, table, ids) {
+  if (!ids.length) return new Map()
+  const { data, error } = await supabaseAdmin
+    .from(table)
+    .select('id, department_id')
+    .eq('org_id', orgId)
+    .in('id', ids)
+  if (error) throw error
+  return new Map((data || []).map((row) => [row.id, row.department_id || null]))
+}
+
+async function loadLinkedReferences(orgId, warrantyId) {
+  const equipment = new Set()
+  const employees = new Set()
+  if (!warrantyId) return { equipment, employees }
+  const { data, error } = await supabaseAdmin
+    .from('warranty_items')
+    .select('equipment_id, responsible_employee_id')
+    .eq('org_id', orgId)
+    .eq('warranty_id', warrantyId)
+  if (error) throw error
+  for (const row of data || []) {
+    if (row.equipment_id) equipment.add(row.equipment_id)
+    if (row.responsible_employee_id) employees.add(row.responsible_employee_id)
+  }
+  return { equipment, employees }
+}
+
+/**
+ * The responsible person must exist; non-admins can only use people and assets of
+ * their own department. Lookups are batched: one query per table per save.
+ */
+async function assertWarrantyReferences(orgId, items, session, { warrantyId = null } = {}) {
+  const scopedDepartmentId = getScopedDepartmentId(session)
+  const ids = (key) => [...new Set(items.map((item) => item[key]).filter(Boolean))]
+  const employeeIds = ids('responsible_employee_id')
+  const equipmentIds = scopedDepartmentId ? ids('equipment_id') : []
+  if (!employeeIds.length && !equipmentIds.length) return
+
+  const [employeeDepartments, equipmentDepartments, linked] = await Promise.all([
+    loadDepartmentsById(orgId, 'org_employees', employeeIds),
+    loadDepartmentsById(orgId, 'equipment', equipmentIds),
+    loadLinkedReferences(orgId, warrantyId),
+  ])
+  const message = findReferenceViolation(items, {
+    scopedDepartmentId,
+    equipmentDepartments,
+    employeeDepartments,
+    keepEquipmentIds: linked.equipment,
+    keepEmployeeIds: linked.employees,
+  })
+  if (message) throw Object.assign(new Error(message), { status: 400 })
 }
 
 function normalizeWarrantyPayload(body) {
@@ -164,7 +222,7 @@ async function resolveVendorFields(orgId, payload) {
   }
 }
 
-const WARRANTY_STATUS_KEYS = ['in_warranty', 'out_of_warranty', 'expiring_soon', 'expired']
+const WARRANTY_STATUS_KEYS = ['in_warranty', 'out_of_warranty', 'expiring_soon']
 const WARRANTY_SOON_WINDOW_DAYS = 30
 
 function startOfLocalDay(date = new Date()) {
@@ -173,6 +231,7 @@ function startOfLocalDay(date = new Date()) {
 
 function normalizeWarrantyStatus(status) {
   if (status === 'active') return 'in_warranty'
+  if (status === 'expired') return 'out_of_warranty'
   return status || null
 }
 
@@ -186,12 +245,12 @@ function hasExpiringRange(expiring = {}) {
   return false
 }
 
-function warrantyStatusKey(row, now = new Date()) {
+export function warrantyStatusKey(row, now = new Date()) {
   if (!row?.warranty_end) return 'out_of_warranty'
   const end = new Date(`${String(row.warranty_end).slice(0, 10)}T23:59:59`)
   if (Number.isNaN(end.getTime())) return 'out_of_warranty'
   const today = startOfLocalDay(now)
-  if (end < today) return 'expired'
+  if (end < today) return 'out_of_warranty'
   const soon = new Date(today)
   soon.setDate(soon.getDate() + WARRANTY_SOON_WINDOW_DAYS)
   soon.setHours(23, 59, 59, 999)
@@ -463,7 +522,7 @@ async function deleteAllWarrantyDocuments(orgId, warrantyId) {
 
 const WARRANTY_ITEM_COLUMNS_LEGACY = `
   id, line_number, product_name, model_part_no, value, remarks,
-  purchase_date, make, po_number, po_date,
+  make, po_number, po_date,
   invoice_number, invoice_date,
   warranty_start, warranty_end,
   warranty_period_months, expiry_notification_days
@@ -477,7 +536,7 @@ async function loadItems(orgId, warrantyId) {
     .eq('warranty_id', warrantyId)
     .order('line_number', { ascending: true })
 
-  if (error && /equipment_id|reminder_mode|asset_hierarchy|reminder_next_at|reminder_last_sent/i.test(error.message || '')) {
+  if (error && /equipment_id|reminder_mode|asset_hierarchy|reminder_next_at|reminder_last_sent|serial_number|responsible_employee_id/i.test(error.message || '')) {
     ;({ data, error } = await supabaseAdmin
       .from('warranty_items')
       .select(WARRANTY_ITEM_COLUMNS_LEGACY)
@@ -487,7 +546,7 @@ async function loadItems(orgId, warrantyId) {
   }
 
   if (error) throw error
-  return data || []
+  return attachResponsiblePhotos(data || [])
 }
 
 async function replaceItems(orgId, warrantyId, items) {
@@ -563,8 +622,7 @@ async function applyWarrantyFieldFilters(query, orgId, filters = {}) {
 function applyWarrantyStatusFilter(query, status, expiring = {}) {
   const today = localDateString()
   const normalized = normalizeWarrantyStatus(status)
-  if (normalized === 'out_of_warranty') return query.is('warranty_end', null)
-  if (normalized === 'expired') return query.not('warranty_end', 'is', null).lt('warranty_end', today)
+  if (normalized === 'out_of_warranty') return query.or(`warranty_end.is.null,warranty_end.lt.${today}`)
   if (normalized === 'in_warranty') {
     return query.gt('warranty_end', addLocalDays(today, WARRANTY_SOON_WINDOW_DAYS))
   }
@@ -646,6 +704,51 @@ export async function listWarranties(orgId, {
   return listEnvelope(items, { total: count || 0, limit, offset, status_counts })
 }
 
+const RESPONSIBLE_EMPLOYEE_FIELDS = `
+  id, name, emp_id, photo_url,
+  departments!department_id ( id, name ),
+  access_role:access_role_id ( id, name )
+`
+
+/** One signed-url request for every photo on the rows, instead of one per person. */
+async function attachResponsiblePhotos(rows) {
+  const paths = rows.map((row) => row.responsible_employee?.photo_url).filter(Boolean)
+  if (!paths.length) return rows
+  const signed = await getSignedUrls('org-assets', paths)
+  return rows.map((row) => {
+    const employee = row.responsible_employee
+    const photo_signed_url = employee?.photo_url ? signed.get(employee.photo_url) || null : null
+    if (!photo_signed_url) return row
+    return { ...row, responsible_employee: { ...employee, photo_signed_url } }
+  })
+}
+
+async function withEmployeePhotoUrls(employees) {
+  const paths = employees.map((row) => row.photo_url).filter(Boolean)
+  if (!paths.length) return employees
+  const signed = await getSignedUrls('org-assets', paths)
+  return employees.map((row) => {
+    const photo_signed_url = row.photo_url ? signed.get(row.photo_url) || null : null
+    return photo_signed_url ? { ...row, photo_signed_url } : row
+  })
+}
+
+/** People who can be named responsible: the caller's department, or everyone for admins. */
+export async function listWarrantyResponsibleEmployees(orgId, session) {
+  const departmentId = getScopedDepartmentId(session)
+  let query = supabaseAdmin
+    .from('org_employees')
+    .select(RESPONSIBLE_EMPLOYEE_FIELDS)
+    .eq('org_id', orgId)
+    .eq('is_active', true)
+    .order('name', { ascending: true })
+    .limit(1000)
+  if (departmentId) query = query.eq('department_id', departmentId)
+  const { data, error } = await query
+  if (error) throw error
+  return withEmployeePhotoUrls(data || [])
+}
+
 export async function getWarrantyDetail(orgId, id) {
   let { data, error } = await supabaseAdmin
     .from('warranties')
@@ -671,7 +774,7 @@ export async function getWarrantyDetail(orgId, id) {
   return enrichWarrantyRow({ ...data, items, documents })
 }
 
-export async function createWarranty(orgId, body, { profileId = null } = {}) {
+export async function createWarranty(orgId, body, { profileId = null, session = null } = {}) {
   // Duplicate → prefilled create: block saves that are unchanged copies of the source.
   await enforceWorkRecordClone({
     body,
@@ -684,6 +787,8 @@ export async function createWarranty(orgId, body, { profileId = null } = {}) {
   const vendorPayload = await resolveVendorFields(orgId, normalizeWarrantyPayload(body))
   const fieldLimits = await getTextFieldLimitsMap(orgId)
   const items = normalizeItems(body.items, fieldLimits)
+  assertWarrantyItemRules(items)
+  await assertWarrantyReferences(orgId, items, session)
   const payload = rollupWarrantyFromItems(items, vendorPayload)
   const serial_number = await nextSerialNumber(orgId)
 
@@ -722,10 +827,12 @@ export async function createWarranty(orgId, body, { profileId = null } = {}) {
   }
 }
 
-export async function updateWarranty(orgId, id, body) {
+export async function updateWarranty(orgId, id, body, { session = null } = {}) {
   const vendorPayload = await resolveVendorFields(orgId, normalizeWarrantyPayload(body))
   const fieldLimits = await getTextFieldLimitsMap(orgId)
   const items = normalizeItems(body.items, fieldLimits)
+  assertWarrantyItemRules(items)
+  await assertWarrantyReferences(orgId, items, session, { warrantyId: id })
   const payload = rollupWarrantyFromItems(items, vendorPayload)
 
   const { data, error } = await supabaseAdmin
@@ -791,6 +898,9 @@ export async function appendWarrantyItems(orgId, warrantyId, extraItems) {
   const fieldLimits = await getTextFieldLimitsMap(orgId)
   const normalized = normalizeItems(extraItems, fieldLimits)
   if (!normalized.length) return existing
+  assertWarrantyItemRules(normalized)
+  // Bulk imports limit people to the uploader's department before they get here.
+  await assertWarrantyReferences(orgId, normalized, null, { warrantyId })
 
   const maxLine = (existing.items || []).reduce(
     (max, item) => Math.max(max, Number(item.line_number) || 0),

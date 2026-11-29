@@ -25,6 +25,7 @@ import {
 import { getFormDef } from '../../lib/formRegistry'
 import { isWorkOrderProcessForm } from '../../lib/workOrderForms'
 import ReuseSectionDialog from './ReuseSectionDialog'
+import FilterableSelect from '../ui/FilterableSelect'
 import {
   getMasterSource,
   nativeColumnFor,
@@ -52,6 +53,28 @@ import {
 } from '../../lib/systemFieldFallback'
 
 const EMPTY_OPTION = { label: '', value: '', rules: [] }
+
+const RULE_ACTION_OPTIONS = [
+  { value: 'show', label: 'Show' },
+  { value: 'hide', label: 'Hide' },
+  { value: 'copyFrom', label: 'Copy from…' },
+  { value: 'excludeFrom', label: 'Exclude source from list…' },
+]
+
+const MAX_BOUND_OPTIONS = [
+  { value: 'breakdown_duration', label: 'Breakdown Hours (calculated)' },
+  { value: 'field', label: 'Another number field' },
+]
+
+const FILLED_BY_SELECT_OPTIONS = FILLED_BY_VALUES.map((value) => ({
+  value,
+  label: FILLED_BY_LABELS[value],
+}))
+
+const SECTION_STAGE_SELECT_OPTIONS = SECTION_STAGE_VALUES.map((value) => ({
+  value: value || '',
+  label: SECTION_STAGE_LABELS[value] || 'Any stage',
+}))
 
 function formUsesCompoundAssetPicker(formDef) {
   return (formDef?.systemFields || []).some((field) => field.key === 'asset_picker' || field.id === systemId('asset_picker'))
@@ -284,11 +307,10 @@ function FieldEditor({
         </label>
         <label className="company-form__field">
           <span className="company-form__label">Type</span>
-          <select
-            className="company-form__input"
+          <FilterableSelect
+            className="company-form__input--select"
             value={fieldType}
-            onChange={(event) => {
-              const nextType = event.target.value
+            onChange={(nextType) => {
               onChange({
                 ...draft,
                 fieldType: nextType,
@@ -297,21 +319,23 @@ function FieldEditor({
                   : [],
               })
             }}
+            options={ASSET_FIELD_TYPES}
             disabled={mapped || columnMapped}
-          >
-            {ASSET_FIELD_TYPES.map((item) => (
-              <option key={item.value} value={item.value}>{item.label}</option>
-            ))}
-          </select>
+            allowEmpty={false}
+          />
         </label>
         {!groupMode && (
         <label className="company-form__field">
           <span className="company-form__label">Map to master</span>
-          <select
-            className="company-form__input"
+          <FilterableSelect
+            className="company-form__input--select"
             value={draft.masterSource || ''}
-            onChange={(event) => {
-              const masterSource = event.target.value
+            options={masters}
+            getOptionValue={(master) => master.id}
+            getOptionLabel={(master) => master.label}
+            placeholder="None (hardcoded options)"
+            emptyLabel="None (hardcoded options)"
+            onChange={(masterSource) => {
               onChange({
                 ...draft,
                 masterSource,
@@ -324,22 +348,21 @@ function FieldEditor({
                   : false,
               })
             }}
-          >
-            <option value="">None (hardcoded options)</option>
-            {masters.map((master) => (
-              <option key={master.id} value={master.id}>{master.label}</option>
-            ))}
-          </select>
+          />
         </label>
         )}
         {!groupMode && !mapped && (
         <label className="company-form__field">
           <span className="company-form__label">Map column from asset master</span>
-          <select
-            className="company-form__input"
+          <FilterableSelect
+            className="company-form__input--select"
             value={draft.equipmentColumnId || ''}
-            onChange={(event) => {
-              const equipmentColumnId = event.target.value
+            options={equipmentColumns}
+            getOptionValue={(column) => column.id}
+            getOptionLabel={(column) => column.name}
+            placeholder="None"
+            emptyLabel="None"
+            onChange={(equipmentColumnId) => {
               onChange({
                 ...draft,
                 equipmentColumnId,
@@ -349,12 +372,7 @@ function FieldEditor({
                 filterByFieldId: '',
               })
             }}
-          >
-            <option value="">None</option>
-            {equipmentColumns.map((column) => (
-              <option key={column.id} value={column.id}>{column.name}</option>
-            ))}
-          </select>
+          />
           <p className="form-builder-editor__hint">
             Lists the values stored in that asset column, such as Asset Type.
             This does not list asset records.
@@ -364,21 +382,19 @@ function FieldEditor({
         {!groupMode && mapped && (
           <label className="company-form__field">
             <span className="company-form__label">Filter options by field</span>
-            <select
-              className="company-form__input"
+            <FilterableSelect
+              className="company-form__input--select"
               value={draft.filterByFieldId || ''}
-              onChange={(event) => onChange({
+              options={filterByCandidates}
+              getOptionValue={(item) => item.id}
+              getOptionLabel={(item) => `${item.label} (${item.masterLabel})`}
+              placeholder="None (show all)"
+              emptyLabel="None (show all)"
+              onChange={(filterByFieldId) => onChange({
                 ...draft,
-                filterByFieldId: event.target.value,
+                filterByFieldId,
               })}
-            >
-              <option value="">None (show all)</option>
-              {filterByCandidates.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label} ({item.masterLabel})
-                </option>
-              ))}
-            </select>
+            />
             <p className="form-builder-editor__hint">
               Example: Area filtered by Order To (Department), then Asset filtered by Area.
               Only matching records appear in the picker.
@@ -459,46 +475,40 @@ function FieldEditor({
                   <span className="form-builder-editor__rules-label">Rules for this option</span>
                   {(opt.rules || []).map((rule, ruleIndex) => (
                     <div key={ruleIndex} className="form-builder-editor__rule-row">
-                      <select
-                        className="company-form__input"
+                      <FilterableSelect
                         value={rule.targetFieldId || ''}
-                        onChange={(event) => updateOptionRule(index, ruleIndex, {
-                          targetFieldId: event.target.value,
+                        options={ruleTargetFields}
+                        getOptionValue={(item) => item.id}
+                        getOptionLabel={(item) => item.label}
+                        placeholder="Target field…"
+                        emptyLabel="Target field…"
+                        onChange={(targetFieldId) => updateOptionRule(index, ruleIndex, {
+                          targetFieldId,
                         })}
-                      >
-                        <option value="">Target field…</option>
-                        {ruleTargetFields.map((item) => (
-                          <option key={item.id} value={item.id}>{item.label}</option>
-                        ))}
-                      </select>
-                      <select
-                        className="company-form__input"
+                      />
+                      <FilterableSelect
                         value={rule.action || 'show'}
-                        onChange={(event) => updateOptionRule(index, ruleIndex, {
-                          action: event.target.value,
-                          ...(!['copyFrom', 'excludeFrom'].includes(event.target.value)
+                        options={RULE_ACTION_OPTIONS}
+                        allowEmpty={false}
+                        onChange={(action) => updateOptionRule(index, ruleIndex, {
+                          action,
+                          ...(!['copyFrom', 'excludeFrom'].includes(action)
                             ? { sourceFieldId: undefined }
                             : {}),
                         })}
-                      >
-                        <option value="show">Show</option>
-                        <option value="hide">Hide</option>
-                        <option value="copyFrom">Copy from…</option>
-                        <option value="excludeFrom">Exclude source from list…</option>
-                      </select>
+                      />
                       {(rule.action === 'copyFrom' || rule.action === 'excludeFrom') && (
-                        <select
-                          className="company-form__input"
+                        <FilterableSelect
                           value={rule.sourceFieldId || ''}
-                          onChange={(event) => updateOptionRule(index, ruleIndex, {
-                            sourceFieldId: event.target.value,
+                          options={ruleTargetFields}
+                          getOptionValue={(item) => item.id}
+                          getOptionLabel={(item) => item.label}
+                          placeholder="Source field…"
+                          emptyLabel="Source field…"
+                          onChange={(sourceFieldId) => updateOptionRule(index, ruleIndex, {
+                            sourceFieldId,
                           })}
-                        >
-                          <option value="">Source field…</option>
-                          {ruleTargetFields.map((item) => (
-                            <option key={item.id} value={item.id}>{item.label}</option>
-                          ))}
-                        </select>
+                        />
                       )}
                       <button
                         type="button"
@@ -567,20 +577,20 @@ function FieldEditor({
             <>
               <label className="company-form__field">
                 <span className="company-form__label">Parent field</span>
-                <select
-                  className="company-form__input"
+                <FilterableSelect
+                  className="company-form__input--select"
                   value={draft.dependsOnFieldId || ''}
-                  onChange={(event) => onChange({
+                  options={parentCandidates}
+                  getOptionValue={(item) => item.id}
+                  getOptionLabel={(item) => item.label}
+                  placeholder="Select parent…"
+                  emptyLabel="Select parent…"
+                  onChange={(dependsOnFieldId) => onChange({
                     ...draft,
-                    dependsOnFieldId: event.target.value,
+                    dependsOnFieldId,
                     dependsOnOptions: [],
                   })}
-                >
-                  <option value="">Select parent…</option>
-                  {parentCandidates.map((item) => (
-                    <option key={item.id} value={item.id}>{item.label}</option>
-                  ))}
-                </select>
+                />
               </label>
               {selectedParent && (
                 <div className="form-builder-editor__options">
@@ -626,22 +636,20 @@ function FieldEditor({
             </label>
             <label className="company-form__field">
               <span className="company-form__label">Maximum value</span>
-              <select
-                className="company-form__input"
+              <FilterableSelect
+                className="company-form__input--select"
                 value={draft.maxBound || ''}
-                onChange={(event) => {
-                  const maxBound = event.target.value
+                options={MAX_BOUND_OPTIONS}
+                placeholder="No maximum"
+                emptyLabel="No maximum"
+                onChange={(maxBound) => {
                   onChange({
                     ...draft,
                     maxBound,
                     maxBoundFieldId: maxBound === 'field' ? (draft.maxBoundFieldId || '') : '',
                   })
                 }}
-              >
-                <option value="">No maximum</option>
-                <option value="breakdown_duration">Breakdown Hours (calculated)</option>
-                <option value="field">Another number field</option>
-              </select>
+              />
               <p className="form-builder-editor__hint">
                 Breakdown Hours is the calendar elapsed time from Breakdown start/end.
               </p>
@@ -649,16 +657,16 @@ function FieldEditor({
             {draft.maxBound === 'field' && (
               <label className="company-form__field">
                 <span className="company-form__label">Must not exceed</span>
-                <select
-                  className="company-form__input"
+                <FilterableSelect
+                  className="company-form__input--select"
                   value={draft.maxBoundFieldId || ''}
-                  onChange={(event) => onChange({ ...draft, maxBoundFieldId: event.target.value })}
-                >
-                  <option value="">Select a field</option>
-                  {numberBoundCandidates.map((item) => (
-                    <option key={item.id} value={item.id}>{item.label}</option>
-                  ))}
-                </select>
+                  options={numberBoundCandidates}
+                  getOptionValue={(item) => item.id}
+                  getOptionLabel={(item) => item.label}
+                  placeholder="Select a field"
+                  emptyLabel="Select a field"
+                  onChange={(maxBoundFieldId) => onChange({ ...draft, maxBoundFieldId })}
+                />
               </label>
             )}
           </>
@@ -666,16 +674,16 @@ function FieldEditor({
         {!groupMode && bindOptions.length > 0 && (
           <label className="company-form__field">
             <span className="company-form__label">Also save as</span>
-            <select
-              className="company-form__input"
+            <FilterableSelect
+              className="company-form__input--select"
               value={draft.bindKey || ''}
-              onChange={(event) => onChange({ ...draft, bindKey: event.target.value })}
-            >
-              <option value="">Form field only</option>
-              {bindOptions.map((item) => (
-                <option key={item.key} value={item.key}>{item.label}</option>
-              ))}
-            </select>
+              options={bindOptions}
+              getOptionValue={(item) => item.key}
+              getOptionLabel={(item) => item.label}
+              placeholder="Form field only"
+              emptyLabel="Form field only"
+              onChange={(bindKey) => onChange({ ...draft, bindKey })}
+            />
           </label>
         )}
         <div className="form-builder-editor__actions">
@@ -1767,14 +1775,14 @@ export default function FormBuilderCanvas({
           {form?.formId === 'equipment.create' && qrFieldOptions.length > 0 && (
             <label className="form-builder__qr">
               QR code field
-              <select
+              <FilterableSelect
                 value={defaultQrFieldId(layout)}
-                onChange={(event) => setLayout((prev) => ({ ...prev, qrFieldId: event.target.value }))}
-              >
-                {qrFieldOptions.map((option) => (
-                  <option key={option.id} value={option.id}>{option.label}</option>
-                ))}
-              </select>
+                onChange={(qrFieldId) => setLayout((prev) => ({ ...prev, qrFieldId }))}
+                options={qrFieldOptions}
+                getOptionValue={(option) => option.id}
+                getOptionLabel={(option) => option.label}
+                allowEmpty={false}
+              />
             </label>
           )}
           <button
@@ -2073,14 +2081,13 @@ export default function FormBuilderCanvas({
                   title="Who should fill this section"
                 >
                   <span>Filled by</span>
-                  <select
+                  <FilterableSelect
+                    className="form-builder-board__filled-by-select"
                     value={section.filledBy || 'any'}
-                    onChange={(event) => setSectionFilledBy(section.id, event.target.value)}
-                  >
-                    {FILLED_BY_VALUES.map((value) => (
-                      <option key={value} value={value}>{FILLED_BY_LABELS[value]}</option>
-                    ))}
-                  </select>
+                    onChange={(next) => setSectionFilledBy(section.id, next)}
+                    options={FILLED_BY_SELECT_OPTIONS}
+                    allowEmpty={false}
+                  />
                 </label>
                 <label
                   className="form-builder-board__filled-by"
@@ -2088,16 +2095,13 @@ export default function FormBuilderCanvas({
                   title="When this section appears on the work order"
                 >
                   <span>Stage</span>
-                  <select
+                  <FilterableSelect
+                    className="form-builder-board__filled-by-select"
                     value={section.stage || ''}
-                    onChange={(event) => setSectionStage(section.id, event.target.value)}
-                  >
-                    {SECTION_STAGE_VALUES.map((value) => (
-                      <option key={value || 'any'} value={value}>
-                        {SECTION_STAGE_LABELS[value] || 'Any stage'}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(next) => setSectionStage(section.id, next)}
+                    options={SECTION_STAGE_SELECT_OPTIONS}
+                    allowEmpty={false}
+                  />
                 </label>
                 {section.filledBy && section.filledBy !== 'any' && (
                   <span className="form-builder-board__badge">

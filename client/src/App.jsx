@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './hooks/useAuth'
 import { OrgProvider } from './hooks/useOrg'
 import { PermissionsProvider } from './hooks/usePermissions'
 import { ProtectedRoute, OrgRoute, AdminRoute, ModuleRoute } from './components/shared/ProtectedRoute'
+import AppErrorDialog from './components/shared/AppErrorDialog'
 import { LegacyAppRedirect, RootRedirect } from './components/shared/OrgRedirect'
 const AppLayout = lazyPage(() => import('./layouts/AppLayout'))
 const AdminLayout = lazyPage(() => import('./layouts/AdminLayout'))
@@ -18,6 +19,7 @@ const Company = lazyPage(() => import('./pages/app/Company'))
 const Equipment = lazyPage(() => import('./pages/app/Equipment'))
 const EquipmentScan = lazyPage(() => import('./pages/app/EquipmentScan'))
 const Logbook = lazyPage(() => import('./pages/app/Logbook'))
+const ReliabilityAnalysis = lazyPage(() => import('./pages/app/ReliabilityAnalysis'))
 const WorkOrdersRouteLayout = lazyPage(() => import('./components/workorders/WorkOrdersRouteLayout'))
 const PmScheduledRouteLayout = lazyPage(() => import('./components/workorders/PmScheduledRouteLayout'))
 const ManualWorkOrders = lazyPage(() => import('./pages/app/ManualWorkOrders'))
@@ -53,7 +55,6 @@ const OthersChecklists = lazyPage(() => import('./pages/app/OthersChecklists'))
 const OthersChecklistBuilder = lazyPage(() => import('./pages/app/OthersChecklistBuilder'))
 const StatusFilterModules = lazyPage(() => import('./pages/app/StatusFilterModules'))
 const StatusFilterManage = lazyPage(() => import('./pages/app/StatusFilterManage'))
-const ConfigurationImport = lazyPage(() => import('./pages/app/ConfigurationImport'))
 const WorkRequestCreate = lazyPage(() => import('./pages/app/WorkRequestCreate'))
 const WorkRequestListPage = lazyPage(() => import('./pages/app/WorkRequestListPage'))
 const WorkRequestsRouteLayout = lazyPage(() => import('./components/workrequests/WorkRequestsRouteLayout'))
@@ -127,6 +128,7 @@ export default function App() {
   }
 
   return (
+    <AppErrorDialog>
     <AuthProvider>
       <OrgProvider>
         <PermissionsProvider>
@@ -217,7 +219,7 @@ export default function App() {
                 <Route path="in-warranty" element={withSuspense(<WarrantyManager />)} />
                 <Route path="out-of-warranty" element={withSuspense(<WarrantyManager />)} />
                 <Route path="soon-to-expired" element={withSuspense(<WarrantyManager />)} />
-                <Route path="expired" element={withSuspense(<WarrantyManager />)} />
+                <Route path="expired" element={<Navigate to="../out-of-warranty" relative="path" replace />} />
                 <Route path="create" element={withSuspense(<WarrantyFormPage />)} />
                 <Route path=":warrantyId/edit" element={withSuspense(<WarrantyFormPage />)} />
                 <Route path=":warrantyId" element={withSuspense(<WarrantyDetailPage />)} />
@@ -279,6 +281,7 @@ export default function App() {
                 element={<Navigate to="../../forms" relative="path" replace />}
               />
               <Route path="logbook" element={withModule('logbook', <Logbook />)} />
+              <Route path="reliability-analysis" element={withModule('reliability', <ReliabilityAnalysis />)} />
               <Route
                 path="work-orders/scheduled"
                 element={withModule('work_orders_scheduled', <PmScheduledRouteLayout />)}
@@ -334,13 +337,14 @@ export default function App() {
                 path="configuration/settings"
                 element={withModule('settings', <OrgSettings />)}
               />
+              {/* Import / Export now live on each table; keep old bookmarks working. */}
               <Route
                 path="configuration/import"
-                element={withModule('import', <ConfigurationImport />)}
+                element={<Navigate to="../../dashboard" relative="path" replace />}
               />
               <Route
                 path="configuration/export"
-                element={withModule('export', <PlaceholderPage title="Export" />)}
+                element={<Navigate to="../../dashboard" relative="path" replace />}
               />
             </Route>
 
@@ -351,5 +355,6 @@ export default function App() {
         </PermissionsProvider>
       </OrgProvider>
     </AuthProvider>
+    </AppErrorDialog>
   )
 }

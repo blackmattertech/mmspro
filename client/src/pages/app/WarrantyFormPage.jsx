@@ -55,7 +55,13 @@ function warrantySavePayload(values) {
     documents: undefined,
     removedDocumentIds: undefined,
     items: (values.items || []).map((item) => {
-      const { documents, removedDocumentIds, ...fields } = item
+      const {
+        documents,
+        removedDocumentIds,
+        responsible_employee,
+        responsible_employee_name,
+        ...fields
+      } = item
       return {
         ...fields,
         keep_line: (documents || []).length > 0,

@@ -22,6 +22,7 @@ import { useBackdropClose } from '../../hooks/useBackdropClose'
 import { useConfirmDelete } from '../../hooks/useConfirmDelete'
 import SpellcheckInput from '../shared/SpellcheckInput'
 import EditIcon from '../ui/EditIcon'
+import FilterableSelect from '../ui/FilterableSelect'
 import DuplicateRowButton from '../ui/DuplicateRowButton'
 import { createNestedClone, prepareNestedCloneCreate } from '../../lib/nestedClone'
 import TrashIcon from '../ui/TrashIcon'
@@ -102,7 +103,19 @@ export default function ReportScheduleModal({
   const [previewSubject, setPreviewSubject] = useState('')
   const [previewing, setPreviewing] = useState(false)
 
-  const hours = useMemo(() => Array.from({ length: 24 }, (_, hour) => hour), [])
+  const hourOptions = useMemo(
+    () => Array.from({ length: 24 }, (_, hour) => ({ value: hour, label: scheduleHourLabel(hour) })),
+    [],
+  )
+  const customReportOptions = useMemo(
+    () => customReports.map((item) => ({
+      value: item.id,
+      label: item.report_key && createOnly
+        ? `${item.name} (${REPORT_TITLES[item.report_key] || item.report_key})`
+        : item.name,
+    })),
+    [customReports, createOnly],
+  )
   const handleBackdropClick = useBackdropClose(onClose)
   const selectedCustom = customReports.find((item) => item.id === form.custom_report_id) || null
   const activeReportKey = selectedCustom?.report_key || reportKey || initialSchedule?.report_key || ''
@@ -238,7 +251,7 @@ export default function ReportScheduleModal({
 
         <form className="company-modal__form" onSubmit={save}>
           <p className="company-modal__hint">
-            Emails go out in UTC with PDF and CSV of the selected custom report.
+            Emails go out in UTC with PDF and Excel file of the selected custom report.
           </p>
           {clone && !editingId && (
             <p className="company-modal__hint">
@@ -250,22 +263,15 @@ export default function ReportScheduleModal({
 
           <div className="company-form__field company-form__field--full">
             <label className="company-form__label" htmlFor="report-custom">Custom report</label>
-            <select
+            <FilterableSelect
               id="report-custom"
-              className="company-form__input"
+              className="company-form__input--select"
               value={form.custom_report_id}
-              onChange={(event) => setField('custom_report_id', event.target.value)}
+              onChange={(next) => setField('custom_report_id', next)}
+              options={customReportOptions}
+              placeholder="Select a custom report"
               required
-            >
-              <option value="">Select a custom report</option>
-              {customReports.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.report_key && createOnly
-                    ? `${item.name} (${REPORT_TITLES[item.report_key] || item.report_key})`
-                    : item.name}
-                </option>
-              ))}
-            </select>
+            />
             {customReports.length === 0 ? (
               <p className="company-modal__hint">
                 {builderPath ? (
@@ -300,43 +306,37 @@ export default function ReportScheduleModal({
           <div className="company-form__grid company-form__grid--2">
             <div className="company-form__field">
               <label className="company-form__label" htmlFor="report-frequency">Frequency</label>
-              <select
+              <FilterableSelect
                 id="report-frequency"
-                className="company-form__input"
+                className="company-form__input--select"
                 value={form.frequency}
-                onChange={(event) => setField('frequency', event.target.value)}
-              >
-                {SCHEDULE_FREQUENCIES.map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
+                onChange={(next) => setField('frequency', next)}
+                options={SCHEDULE_FREQUENCIES}
+                allowEmpty={false}
+              />
             </div>
             <div className="company-form__field">
               <label className="company-form__label" htmlFor="report-hour">Send hour (UTC)</label>
-              <select
+              <FilterableSelect
                 id="report-hour"
-                className="company-form__input"
+                className="company-form__input--select"
                 value={form.send_hour}
-                onChange={(event) => setField('send_hour', Number(event.target.value))}
-              >
-                {hours.map((hour) => (
-                  <option key={hour} value={hour}>{scheduleHourLabel(hour)}</option>
-                ))}
-              </select>
+                onChange={(next) => setField('send_hour', Number(next))}
+                options={hourOptions}
+                allowEmpty={false}
+              />
             </div>
             {form.frequency === 'twice_daily' && (
               <div className="company-form__field">
                 <label className="company-form__label" htmlFor="report-hour-2">Second hour (UTC)</label>
-                <select
+                <FilterableSelect
                   id="report-hour-2"
-                  className="company-form__input"
+                  className="company-form__input--select"
                   value={form.send_hour_2}
-                  onChange={(event) => setField('send_hour_2', Number(event.target.value))}
-                >
-                  {hours.map((hour) => (
-                    <option key={hour} value={hour}>{scheduleHourLabel(hour)}</option>
-                  ))}
-                </select>
+                  onChange={(next) => setField('send_hour_2', Number(next))}
+                  options={hourOptions}
+                  allowEmpty={false}
+                />
               </div>
             )}
             {(WEEKDAY_FREQUENCIES.has(form.frequency) || form.frequency === 'twice_weekly') && (
@@ -344,31 +344,27 @@ export default function ReportScheduleModal({
                 <label className="company-form__label" htmlFor="report-weekday">
                   {form.frequency === 'twice_weekly' ? 'First weekday' : 'Day of week'}
                 </label>
-                <select
+                <FilterableSelect
                   id="report-weekday"
-                  className="company-form__input"
+                  className="company-form__input--select"
                   value={form.weekday}
-                  onChange={(event) => setField('weekday', Number(event.target.value))}
-                >
-                  {SCHEDULE_WEEKDAYS.map((day) => (
-                    <option key={day.value} value={day.value}>{day.label}</option>
-                  ))}
-                </select>
+                  onChange={(next) => setField('weekday', Number(next))}
+                  options={SCHEDULE_WEEKDAYS}
+                  allowEmpty={false}
+                />
               </div>
             )}
             {form.frequency === 'twice_weekly' && (
               <div className="company-form__field">
                 <label className="company-form__label" htmlFor="report-weekday-2">Second weekday</label>
-                <select
+                <FilterableSelect
                   id="report-weekday-2"
-                  className="company-form__input"
+                  className="company-form__input--select"
                   value={form.weekday_2}
-                  onChange={(event) => setField('weekday_2', Number(event.target.value))}
-                >
-                  {SCHEDULE_WEEKDAYS.map((day) => (
-                    <option key={day.value} value={day.value}>{day.label}</option>
-                  ))}
-                </select>
+                  onChange={(next) => setField('weekday_2', Number(next))}
+                  options={SCHEDULE_WEEKDAYS}
+                  allowEmpty={false}
+                />
               </div>
             )}
             {MONTH_DAY_FREQUENCIES.has(form.frequency) && (
@@ -387,16 +383,14 @@ export default function ReportScheduleModal({
             )}
             <div className="company-form__field">
               <label className="company-form__label" htmlFor="report-window">Date window</label>
-              <select
+              <FilterableSelect
                 id="report-window"
-                className="company-form__input"
+                className="company-form__input--select"
                 value={form.date_window}
-                onChange={(event) => setField('date_window', event.target.value)}
-              >
-                {SCHEDULE_WINDOWS.map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
+                onChange={(next) => setField('date_window', next)}
+                options={SCHEDULE_WINDOWS}
+                allowEmpty={false}
+              />
             </div>
           </div>
 

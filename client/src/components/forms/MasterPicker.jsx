@@ -9,7 +9,6 @@ function optionLabel(row) {
   if (row.emp_id && row.name) return `${row.name} (${row.emp_id})`
   if (row.vendor_code && row.name) return `${row.name} (${row.vendor_code})`
   if (row.code && row.name) return `${row.name} (${row.code})`
-  if (row.version && row.name) return `${row.name} (v${row.version})`
   return row.name || row.label || row.key || row.id || ''
 }
 

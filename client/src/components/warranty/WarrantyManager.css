@@ -825,7 +825,7 @@ button.wr-page__create-tab {
   z-index: 80;
   display: grid;
   place-items: center;
-  padding: 24px;
+  padding: 16px;
 }
 
 .warranty-link-asset__backdrop {
@@ -839,8 +839,8 @@ button.wr-page__create-tab {
 .warranty-link-asset__panel {
   position: relative;
   z-index: 1;
-  width: min(1080px, calc(100vw - 32px));
-  max-height: min(90vh, 960px);
+  width: min(780px, calc(100vw - 32px));
+  max-height: min(90vh, 720px);
   display: flex;
   flex-direction: column;
   background: var(--color-surface, #fff);
@@ -877,6 +877,7 @@ button.wr-page__create-tab {
 .warranty-link-asset__body {
   padding: 16px;
   overflow: auto;
+  min-height: 0;
 }
 
 .warranty-link-asset__department {

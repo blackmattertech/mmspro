@@ -9,6 +9,7 @@ import OrderedFormLayout from '../forms/OrderedFormLayout'
 import EquipmentQrCode from '../equipment/EquipmentQrCode'
 import { AssetHierarchySummary } from '../workrequests/WorkRequestAssetFields'
 import { hierarchyDisplaySteps } from '../../lib/assetHierarchy'
+import { layoutForSections } from '../../lib/manualWorkOrderWizard'
 import {
   isAssetLayoutSection,
   renderIncomingRequestInfoField,
@@ -16,7 +17,7 @@ import {
   seedWorkRequestFormValues,
 } from '../workrequests/WorkRequestDetailModal'
 
-export default function WorkRequestFormSections({ workRequest, onHasSections }) {
+export default function WorkRequestFormSections({ workRequest, onHasSections, onlySectionIds = null }) {
   const { user } = useAuth()
   const { isOrgAdmin, session, canUpdate } = usePermissions()
   const { layout, catalogFields, hasLayout, loading: layoutLoading } = useFormLayout(
@@ -63,6 +64,11 @@ export default function WorkRequestFormSections({ workRequest, onHasSections }) 
     workRequest,
   ])
 
+  const displayLayout = useMemo(
+    () => (onlySectionIds?.length ? layoutForSections(layout, onlySectionIds) : layout),
+    [layout, onlySectionIds],
+  )
+
   const routingValueLabels = useMemo(() => {
     const map = {}
     if (!workRequest) return map
@@ -96,7 +102,7 @@ export default function WorkRequestFormSections({ workRequest, onHasSections }) 
       )}
       <OrderedFormLayout
         formId="work_request.create"
-        layout={layout}
+        layout={displayLayout}
         catalogLookup={catalogFields}
         catalogValues={extras.values}
         onCatalogChange={extras.setFieldValue}

@@ -9,7 +9,6 @@ export const PRODUCT_MODULE_GROUPS = [
     label: 'Main',
     modules: [
       { id: 'dashboard', label: 'Dashboard', permissionKeys: ['dashboard'] },
-      { id: 'equipment', label: 'Assets', permissionKeys: ['equipment', 'areas'] },
       { id: 'calendar', label: 'Calendar', permissionKeys: ['calendar'] },
       { id: 'work_request', label: 'Work Request', permissionKeys: [
         'work_request',
@@ -29,6 +28,7 @@ export const PRODUCT_MODULE_GROUPS = [
       ] },
       { id: 'work_orders_scheduled', label: 'PM Schedule', permissionKeys: ['work_orders_scheduled'] },
       { id: 'logbook', label: 'Meter reading', permissionKeys: ['logbook'] },
+      { id: 'reliability', label: 'Reliability Analysis', permissionKeys: ['reliability'] },
       { id: 'tasks_followups', label: 'Tasks & Follow-ups', permissionKeys: ['tasks_followups'] },
       { id: 'warranty_manager', label: 'Warranty Manager', permissionKeys: ['warranty_manager'] },
       { id: 'support_tickets', label: 'Support & Tickets', permissionKeys: ['support_tickets'] },
@@ -56,6 +56,7 @@ export const PRODUCT_MODULE_GROUPS = [
         'departments',
         'employees',
       ] },
+      { id: 'equipment', label: 'Assets', permissionKeys: ['equipment', 'areas'] },
       { id: 'work_centers', label: 'Work Center', permissionKeys: ['work_centers'] },
       { id: 'uoms', label: 'UOM', permissionKeys: ['uoms'] },
       { id: 'assets', label: 'Forms Master', permissionKeys: ['assets'] },
@@ -68,7 +69,7 @@ export const PRODUCT_MODULE_GROUPS = [
     label: 'Configuration',
     modules: [
       { id: 'roles_access', label: 'Roles & Access', permissionKeys: ['roles_access'] },
-      { id: 'settings', label: 'Settings / Import / Export', permissionKeys: ['settings', 'approvals', 'import', 'export'] },
+      { id: 'settings', label: 'Settings', permissionKeys: ['settings', 'approvals'] },
     ],
   },
 ]

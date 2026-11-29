@@ -7,7 +7,7 @@ import {
   loadOrgPermissions,
 } from '../../middleware/modulePermission.js'
 import { assertLocationAccess, resolveLocationFilter } from '../../lib/orgPermissions.js'
-import { parseListControls, sendCsv } from '../../lib/listQuery.js'
+import { parseListControls, sendExcel } from '../../lib/listQuery.js'
 import { bufferFromBase64Upload, excelFilePayload } from '../../lib/excelTemplate.js'
 import { enqueueOrRunBulkImport, sendBulkImportResponse, wantsSyncImport } from '../../lib/bulkImportEnqueue.js'
 import { buildMeterReadingTemplate } from '../../lib/logbookBulkService.js'
@@ -56,7 +56,7 @@ router.get('/', canRead, async (req, res) => {
       offset: controls.exportCsv ? 0 : pageSize.offset,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'meter-readings.csv', page.items || [], [
+      await sendExcel(res, 'meter-readings.xlsx', page.items || [], [
         { label: 'Asset', value: (row) => row.name },
         { label: 'Code', value: (row) => row.code },
         { label: 'Location', value: (row) => row.location_name },

@@ -160,10 +160,10 @@ export default function ReportReadyPage() {
                           <button
                             type="button"
                             className="company-btn company-btn--secondary company-btn--compact"
-                            disabled={busyId === `${row.id}:csv`}
-                            onClick={() => onDownload(row, 'csv')}
+                            disabled={busyId === `${row.id}:xlsx`}
+                            onClick={() => onDownload(row, 'xlsx')}
                           >
-                            CSV
+                            Excel
                           </button>
                           {canDeleteRow ? (
                             <button

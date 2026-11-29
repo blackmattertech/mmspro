@@ -9,7 +9,6 @@ import EditIcon from '../../components/ui/EditIcon'
 import TrashIcon from '../../components/ui/TrashIcon'
 import DuplicateRowButton from '../../components/ui/DuplicateRowButton'
 import { createMasterClone, prepareMasterCloneCreate } from '../../lib/masterClone'
-import NavIcon from '../../components/layout/NavIcon'
 import TablePagination from '../../components/shared/TablePagination'
 import TableEmptyRow from '../../components/shared/TableEmptyRow'
 import TableColumnPicker from '../../components/shared/TableColumnPicker'
@@ -21,8 +20,14 @@ import { stopTableRowClick, tableRowClickProps } from '../../lib/clickableTableR
 import { orgPath } from '../../config/navigation'
 import MastersBack from '../../components/company/MastersBack'
 import { formatCityDisplay } from '../../lib/indiaLocations'
-import { exportVendors } from '../../lib/api-vendors'
+import { bulkUploadVendors, exportVendors, getVendorsTemplate } from '../../lib/api-vendors'
 import { downloadBlobFile } from '../../lib/api'
+import { invalidateReferenceCache } from '../../lib/referenceDataCache'
+import {
+  MasterBulkActions,
+  MasterBulkResult,
+  useMasterBulkUpload,
+} from '../../components/company/MasterBulkUpload'
 import { DataColumnHead, ExportCsvButton, updateColumnFilter } from '../../components/shared/ListTableChrome'
 import '../../components/shared/ListTableChrome.css'
 import '../../components/shared/TableColumnPicker.css'
@@ -124,8 +129,25 @@ export default function Vendors() {
     offset: pagination.offset,
     listFilters,
   }), [debouncedSearch, pagination.pageSize, pagination.offset, listFilters])
-  const { items, total, loading, saving, error, create, update, remove } = useVendors(filters)
+  const { items, total, loading, saving, error, create, update, remove, reload } = useVendors(filters)
   useEffect(() => { setListTotal(total) }, [total])
+  const {
+    bulkInputRef,
+    bulkBusy,
+    bulkProgress,
+    bulkError,
+    bulkResult,
+    handleDownloadTemplate,
+    handleBulkFile,
+  } = useMasterBulkUpload({
+    downloadTemplate: getVendorsTemplate,
+    upload: bulkUploadVendors,
+    onSuccess: async () => {
+      invalidateReferenceCache('vendors')
+      await reload({ silent: true, force: true })
+    },
+    defaultFilename: 'vendor-master-template.xlsx',
+  })
   const vendorFilterFields = useMemo(() => ([
     selectFilterField('vendor_code', 'Vendor ID', uniqueNameOptions(items, (row) => row.vendor_code), 'All vendor IDs'),
     selectFilterField('name', 'Name', uniqueNameOptions(items), 'All names'),
@@ -208,11 +230,6 @@ export default function Vendors() {
     await remove(row.id)
   }
 
-  const goBulkUpload = () => {
-    if (!org?.slug) return
-    navigate(orgPath(org.slug, 'configuration/import?template=vendors'))
-  }
-
   return (
     <div className="company-page">
       <header className="company-page__header">
@@ -257,21 +274,20 @@ export default function Vendors() {
                     }}
                   />
                   {canAdd && (
-                    <button
-                      type="button"
-                      className="company-btn company-btn--secondary equipment-bulk-btn"
-                      onClick={goBulkUpload}
-                    >
-                      <span className="equipment-bulk-btn__icon" aria-hidden="true">
-                        <NavIcon name="upload" />
-                      </span>
-                      Import
-                    </button>
-                  )}
-                  {canAdd && (
-                    <button type="button" className="company-btn company-btn--primary" onClick={openCreate}>
-                      + Add Vendor
-                    </button>
+                    <MasterBulkActions
+                      onDownload={handleDownloadTemplate}
+                      bulkBusy={bulkBusy}
+                      bulkProgress={bulkProgress}
+                      bulkInputRef={bulkInputRef}
+                      onFileChange={handleBulkFile}
+                      addLabel="+ Add Vendor"
+                      onAdd={openCreate}
+                      title="Import vendors"
+                      description="Download the Vendor Master sample, enter one vendor per row, then upload the completed .xlsx file. Vendor Name is required; leave Vendor ID blank to auto-generate (Ven-0001, Ven-0002, …). Pick City and State from the Valid values sheet and enter only the city name in City. PAN, mobile, email, pincode and IFSC are validated on upload. If any rows fail, download the failed-rows file, fix the Import errors column, remove it, and upload again."
+                      noun="vendor"
+                      bulkError={bulkError}
+                      bulkResult={bulkResult}
+                    />
                   )}
                 </>
               )}
@@ -293,6 +309,8 @@ export default function Vendors() {
           </div>
 
           {error && <div className="company-alert" role="alert">{error}</div>}
+          {bulkError && <div className="company-error">{bulkError}</div>}
+          <MasterBulkResult result={bulkResult} noun="vendor" />
 
           {loading ? (
             <div className="company-loading">Loading vendors…</div>

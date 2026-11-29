@@ -40,7 +40,7 @@ export default function UomModal({ uom, saving, onClose, onSave }) {
     if (!form.code.trim()) missing.push({ id: 'code', label: 'Code' })
     if (!form.name.trim()) missing.push({ id: 'name', label: 'Name' })
     if (missing.length) {
-      setError(showMissing(missing))
+      showMissing(missing)
       return
     }
     clearMandatoryHighlight()

@@ -1,12 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getAdminStats } from '../../lib/api'
-import { downloadClientCsv } from '../../lib/clientCsv'
+import { downloadClientExcel } from '../../lib/clientExcel'
 import { formatDisplayDate } from '../../lib/displayDate'
 import { ExportCsvButton } from '../../components/shared/ListTableChrome'
 import { useAuth } from '../../hooks/useAuth'
 import { useProfile } from '../../hooks/useProfile'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import './AdminDashboard.css'
+
+const GROWTH_RANGE_OPTIONS = [
+  { value: 3, label: 'Last 3 Months' },
+  { value: 6, label: 'Last 6 Months' },
+  { value: 12, label: 'Last 12 Months' },
+]
 
 const PLAN_META = {
   enterprise: { label: 'Enterprise', tone: 'enterprise' },
@@ -766,11 +773,14 @@ export default function AdminDashboard() {
               <span className="sa-panel__icon sa-panel__icon--violet"><Icon name="chart" /></span>
               Companies Growth
             </h2>
-            <select value={months} onChange={(event) => setMonths(Number(event.target.value))} aria-label="Growth range">
-              <option value={3}>Last 3 Months</option>
-              <option value={6}>Last 6 Months</option>
-              <option value={12}>Last 12 Months</option>
-            </select>
+            <FilterableSelect
+              className="sa-panel__select"
+              value={months}
+              onChange={(next) => setMonths(Number(next))}
+              options={GROWTH_RANGE_OPTIONS}
+              aria-label="Growth range"
+              allowEmpty={false}
+            />
           </header>
           <div className="sa-chart-legend">
             <span><i className="sa-chart-legend__total" /> Total Companies</span>
@@ -797,7 +807,7 @@ export default function AdminDashboard() {
             </h2>
             <ExportCsvButton
               label="Export"
-              onClick={() => downloadClientCsv('activity.csv', visibleActivity, [
+              onClick={() => downloadClientExcel('activity.xlsx', visibleActivity, [
                 { label: 'Title', value: (row) => row.title },
                 { label: 'When', value: (row) => row.at },
                 { label: 'Kind', value: (row) => row.kind },
@@ -831,7 +841,7 @@ export default function AdminDashboard() {
             </h2>
             <ExportCsvButton
               label="Export"
-              onClick={() => downloadClientCsv('companies.csv', companies, [
+              onClick={() => downloadClientExcel('companies.xlsx', companies, [
                 { label: 'Company', value: (row) => row.name },
                 { label: 'Plan', value: (row) => row.plan },
                 { label: 'Users', value: (row) => row.users },

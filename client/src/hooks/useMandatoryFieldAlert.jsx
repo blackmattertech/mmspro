@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import ErrorAlertModal from '../components/shared/ErrorAlertModal'
+import { playErrorSound } from '../lib/playErrorSound'
 import {
   clearMandatoryFieldId,
   formatMandatoryFieldsAlert,
@@ -26,6 +27,7 @@ export function useMandatoryFieldAlert() {
     const ids = [...new Set(list.flatMap((field) => [field.id, field.key].filter(Boolean)))]
     setInvalidFieldIds(ids)
     setAlert(formatted)
+    playErrorSound()
     const firstId = ids[0]
     if (firstId) {
       requestAnimationFrame(() => scrollToMandatoryField(firstId))

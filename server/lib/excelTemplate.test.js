@@ -123,3 +123,31 @@ test('runBulkImport reads rows from workbooks Excel rewrote with lastModifiedBy'
   assert.equal(result.failed, 0)
   assert.deepEqual(seen, ['Import me'])
 })
+
+test('buildWorkbook applies the standard header style and sizes dropdown columns to their values', async () => {
+  const longOption = 'Production Department — Block B (PRD-B)'
+  const buffer = await buildWorkbook(
+    ['Department', 'Title', 'Description'],
+    [{ header: 'Department', values: [longOption, 'Electrical'] }],
+    { sampleRow: { Department: 'Electrical', Title: 'Fix', Description: 'Replace the worn belt on conveyor 4 and re-tension. '.repeat(3) } },
+  )
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(buffer)
+  const template = workbook.getWorksheet(TEMPLATE_SHEET)
+  const valid = workbook.getWorksheet(VALID_VALUES_SHEET)
+
+  for (const sheet of [template, valid]) {
+    const header = sheet.getRow(1).getCell(1)
+    assert.equal(header.font.bold, true)
+    assert.equal(header.fill.fgColor.argb, 'FFD9D9D9')
+    assert.equal(sheet.views[0].state, 'frozen')
+  }
+  // Dropdown column fits its longest list value (not just the header).
+  assert.ok(template.getColumn(1).width >= longOption.length, `width ${template.getColumn(1).width}`)
+  // Long text column is fixed width and wrapped, with a taller row.
+  assert.equal(template.getColumn(3).width, 50)
+  assert.equal(template.getRow(2).getCell(3).alignment.wrapText, true)
+  assert.ok(template.getRow(2).height > 15)
+  // Dropdown validation still present after formatting.
+  assert.ok(template.dataValidations?.model?.A2)
+})

@@ -203,7 +203,7 @@ export default function ChecklistBuilderModal({
                   onChange={(checked) => setForm({ ...form, is_active: checked })}
                 />
               </div>
-              <label className="company-form__field company-form__field--full">
+              <div className="company-form__field company-form__field--full">
                 <span className="company-form__label">Description</span>
                 <SpellcheckInput
                   richText
@@ -213,11 +213,11 @@ export default function ChecklistBuilderModal({
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
-              </label>
+              </div>
             </div>
-            {template?.version && (
+            {template?.id && (
               <p className="pm-section__hint">
-                Version {template.version}. Changes apply only to future scheduled work orders.
+                Changes apply only to future scheduled work orders.
               </p>
             )}
             <div className="company-modal__actions">

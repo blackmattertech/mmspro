@@ -73,6 +73,17 @@ import {
   jobNatureOptionsFromField,
   resolveJobNatureField,
 } from './jobNatureField.js'
+import {
+  breakdownFlagForJobNature,
+  diffWorkRequestFields,
+  formatChangeMessage,
+  resolveAssignmentNatureChange,
+  resolveWorkRequestEditMode,
+} from './workRequestEditRules.js'
+import {
+  ACTIVE_REPAIR_HOURS_FIELD_ID,
+  OPERATIONAL_BREAKDOWN_HOURS_FIELD_ID,
+} from '../shared/workOrderReliabilityFields.js'
 
 export {
   findJobNatureField,
@@ -1399,8 +1410,93 @@ export async function submitWorkRequestDraft(orgId, profileId, email, workReques
   })
 }
 
+async function countWorkOrderAssignees(orgId, workOrderId) {
+  if (!workOrderId) return 0
+  const { count, error } = await supabaseAdmin
+    .from('manual_work_order_assignees')
+    .select('id', { count: 'exact', head: true })
+    .eq('org_id', orgId)
+    .eq('work_order_id', workOrderId)
+  if (error) throw error
+  return count || 0
+}
+
 /**
- * Update an existing draft (creator or org admin). Optionally submit after save.
+ * Whether the caller may edit this work request, and in which mode
+ * (`draft`, or `submitted` while no technician is assigned on the linked work order).
+ * The server is the source of truth; the client only mirrors this for the Edit button.
+ */
+export async function getWorkRequestEditAccess(orgId, wr, { profileId, isOrgAdmin = false } = {}) {
+  const status = wr?.status
+  const needsAssigneeCheck = status !== 'draft' && Boolean(wr?.manual_work_order_id)
+  const assigneeCount = needsAssigneeCheck
+    ? await countWorkOrderAssignees(orgId, wr.manual_work_order_id)
+    : 0
+  return resolveWorkRequestEditMode({
+    status,
+    requestedBy: wr?.requested_by,
+    profileId,
+    isOrgAdmin,
+    assigneeCount,
+  })
+}
+
+async function equipmentNamesById(orgId, ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))]
+  if (!unique.length) return new Map()
+  const { data, error } = await supabaseAdmin
+    .from('equipment')
+    .select('id, name, code')
+    .eq('org_id', orgId)
+    .in('id', unique)
+  if (error) throw error
+  return new Map((data || []).map((row) => [
+    row.id,
+    [row.name, row.code].filter(Boolean).join(' · ') || row.id,
+  ]))
+}
+
+async function departmentNamesById(orgId, ids) {
+  const unique = [...new Set((ids || []).filter(Boolean))]
+  if (!unique.length) return new Map()
+  const { data, error } = await supabaseAdmin
+    .from('departments')
+    .select('id, name')
+    .eq('org_id', orgId)
+    .in('id', unique)
+  if (error) throw error
+  return new Map((data || []).map((row) => [row.id, row.name || row.id]))
+}
+
+/** Display-ready snapshot of the fields shown in the "edited" timeline line. */
+async function workRequestChangeSnapshots(orgId, before, after) {
+  const [equipment, departments] = await Promise.all([
+    equipmentNamesById(orgId, [before.equipment_id, after.equipment_id]),
+    departmentNamesById(orgId, [
+      before.order_from_department_id,
+      after.order_from_department_id,
+      before.order_to_department_id,
+      after.order_to_department_id,
+    ]),
+  ])
+  const snap = (row) => ({
+    request_type: row.request_type,
+    order_from_department_id: departments.get(row.order_from_department_id) || '',
+    order_to_department_id: departments.get(row.order_to_department_id) || '',
+    equipment_id: equipment.get(row.equipment_id) || '',
+    short_description: row.short_description,
+    problem_description: row.problem_description,
+    job_nature: row.job_nature,
+    priority: row.priority,
+    remarks: row.remarks,
+  })
+  return { before: snap(before), after: snap(after) }
+}
+
+/**
+ * Update a work request the caller may still edit: a draft (creator or org admin,
+ * optionally submitting after save), or a submitted request until a technician
+ * is assigned on its linked work order.
  */
 export async function updateWorkRequestDraft(orgId, profileId, email, workRequestId, body = {}, {
   isOrgAdmin = false,
@@ -1418,31 +1514,34 @@ export async function updateWorkRequestDraft(orgId, profileId, email, workReques
     err.status = 404
     throw err
   }
-  if (wr.status !== 'draft') {
-    const err = new Error('Only draft work requests can be edited.')
-    err.status = 400
+  const access = await getWorkRequestEditAccess(orgId, wr, { profileId, isOrgAdmin })
+  if (!access.allowed) {
+    const err = new Error(access.reason)
+    err.status = wr.requested_by !== profileId && !isOrgAdmin ? 403 : 400
     throw err
   }
-  if (!isOrgAdmin && wr.requested_by !== profileId) {
-    const err = new Error('Only the requester can edit this draft.')
-    err.status = 403
-    throw err
-  }
+  const submittedEdit = access.mode === 'submitted'
+  // Once a work order exists, routing and checklist are fixed; everything else can change.
+  const routingLocked = submittedEdit && Boolean(wr.manual_work_order_id)
 
   const employee = await getEmployeeByProfile(orgId, profileId, { email })
   const layout = await loadRuntimeFormLayout(orgId, 'work_request.create')
   const requireField = (key, whenNoLayout) => shouldRequire(layout, systemId(key), whenNoLayout)
 
-  let requestType = body?.request_type || wr.request_type
+  let requestType = routingLocked ? wr.request_type : (body?.request_type || wr.request_type)
   const validTypes = new Set(REQUEST_TYPE_OPTIONS.map((opt) => opt.value))
   if (!validTypes.has(requestType)) requestType = wr.request_type || 'inter_department'
 
-  let orderFromId = resolveOrderFromDepartmentId({
-    isOrgAdmin,
-    employeeDepartmentId: employee?.department_id || wr.order_from_department_id || null,
-    requestedOrderFromId: body?.order_from_department_id ?? wr.order_from_department_id,
-  })
-  let orderToId = body?.order_to_department_id ?? wr.order_to_department_id ?? null
+  let orderFromId = routingLocked
+    ? (wr.order_from_department_id || null)
+    : resolveOrderFromDepartmentId({
+      isOrgAdmin,
+      employeeDepartmentId: employee?.department_id || wr.order_from_department_id || null,
+      requestedOrderFromId: body?.order_from_department_id ?? wr.order_from_department_id,
+    })
+  let orderToId = routingLocked
+    ? (wr.order_to_department_id || null)
+    : (body?.order_to_department_id ?? wr.order_to_department_id ?? null)
 
   if (requestType === 'intra_department' || requestType === 'user_self') {
     orderToId = orderFromId
@@ -1485,15 +1584,16 @@ export async function updateWorkRequestDraft(orgId, profileId, email, workReques
     throw err
   }
 
-  let checklistTemplateId = body?.checklist_template_id !== undefined
-    ? (body.checklist_template_id || null)
+  const checklistBody = routingLocked ? {} : (body || {})
+  let checklistTemplateId = checklistBody.checklist_template_id !== undefined
+    ? (checklistBody.checklist_template_id || null)
     : (wr.checklist_template_id || null)
   let checklistSnapshot = wr.checklist_snapshot || {}
-  if (body?.checklist_template_id) {
-    const template = await assertChecklistForForm(orgId, body.checklist_template_id, 'work_request.create')
+  if (checklistBody.checklist_template_id) {
+    const template = await assertChecklistForForm(orgId, checklistBody.checklist_template_id, 'work_request.create')
     checklistTemplateId = template.id
     checklistSnapshot = await snapshotChecklistTemplate(orgId, template.id) || {}
-  } else if (body?.checklist_template_id === null) {
+  } else if (checklistBody.checklist_template_id === null) {
     checklistTemplateId = null
     checklistSnapshot = {}
   }
@@ -1516,9 +1616,7 @@ export async function updateWorkRequestDraft(orgId, profileId, email, workReques
       body?.problem_description !== undefined ? body.problem_description : wr.problem_description,
     ) || '',
     job_nature: jobNature,
-    is_breakdown: jobNature
-      ? isBreakdownJobNature(jobNature)
-      : Boolean(body?.is_breakdown ?? wr.is_breakdown),
+    is_breakdown: breakdownFlagForJobNature(jobNature, body?.is_breakdown ?? wr.is_breakdown),
     priority: canonicalWorkRequestPriority(
       body?.priority !== undefined ? body.priority : wr.priority,
       'medium',
@@ -1545,11 +1643,16 @@ export async function updateWorkRequestDraft(orgId, profileId, email, workReques
     .update(updates)
     .eq('id', workRequestId)
     .eq('org_id', orgId)
-    .eq('status', 'draft')
+    .eq('status', wr.status)
     .select('*')
     .single()
 
   if (updateError) throw updateError
+
+  if (submittedEdit) {
+    await recordSubmittedWorkRequestEdit(orgId, profileId, wr, updated)
+    return enrichWorkRequest(updated)
+  }
 
   await addTimelineEvent(
     orgId,
@@ -1565,6 +1668,167 @@ export async function updateWorkRequestDraft(orgId, profileId, email, workReques
   }
 
   return enrichWorkRequest(updated)
+}
+
+/**
+ * After a requester edits a submitted request: mirror the copied fields onto the
+ * linked work order (status, approval and assignees are not touched) and write
+ * the activity lines with what changed.
+ */
+async function recordSubmittedWorkRequestEdit(orgId, profileId, before, after) {
+  if (after.priority !== before.priority) {
+    await syncWorkRequestPriorityField(orgId, after.id, after.priority)
+  }
+
+  const snapshots = await workRequestChangeSnapshots(orgId, before, after)
+  const changes = diffWorkRequestFields(snapshots.before, snapshots.after)
+  const message = changes.length
+    ? formatChangeMessage('Work request edited by requester.', changes)
+    : 'Work request saved by requester with no field changes.'
+  await addTimelineEvent(orgId, after.id, 'request_edited', message, profileId, {
+    changes: changes.map(({ key, from, to }) => ({ key, from, to })),
+  })
+
+  if (!after.manual_work_order_id) return
+
+  const { error } = await supabaseAdmin
+    .from('manual_work_orders')
+    .update({
+      equipment_id: after.equipment_id,
+      asset_hierarchy: after.asset_hierarchy || [],
+      short_description: after.short_description || null,
+      problem_description: after.problem_description,
+      is_breakdown: Boolean(after.is_breakdown),
+      priority: after.priority,
+      attachments: Array.isArray(after.attachments) ? after.attachments : [],
+      form_field_values: after.form_field_values && typeof after.form_field_values === 'object'
+        ? after.form_field_values
+        : {},
+      updated_at: after.updated_at,
+    })
+    .eq('org_id', orgId)
+    .eq('id', after.manual_work_order_id)
+  if (error) throw error
+
+  await addWorkOrderTimelineEvent(
+    orgId,
+    after.manual_work_order_id,
+    'request_edited',
+    message,
+    profileId,
+    { metadata: { work_request_id: after.id } },
+  )
+}
+
+/**
+ * Job Nature / Priority chosen while assigning a work order that came from a
+ * work request. Saves the request and work order, clears breakdown-only values when
+ * the job moves away from Breakdown, and writes the activity lines.
+ * Returns null when nothing applies (no linked request, nothing sent, nothing changed).
+ */
+export async function applyAssignmentNatureChange(orgId, profileId, workOrder, {
+  jobNature,
+  priority,
+} = {}) {
+  if (!workOrder?.work_request_id) return null
+  const nextJobNature = String(jobNature ?? '').trim() || undefined
+  const nextPriority = priority === undefined || priority === null || priority === ''
+    ? undefined
+    : canonicalWorkRequestPriority(priority, '')
+  if (nextJobNature === undefined && nextPriority === undefined) return null
+
+  const [{ data: wr, error: wrError }, { data: wo, error: woError }] = await Promise.all([
+    supabaseAdmin
+      .from('work_requests')
+      .select('id, job_nature, is_breakdown, priority')
+      .eq('org_id', orgId)
+      .eq('id', workOrder.work_request_id)
+      .maybeSingle(),
+    supabaseAdmin
+      .from('manual_work_orders')
+      .select('id, priority, is_breakdown, source_type')
+      .eq('org_id', orgId)
+      .eq('id', workOrder.id)
+      .maybeSingle(),
+  ])
+  if (wrError) throw wrError
+  if (woError) throw woError
+  if (!wr || !wo) return null
+
+  if (nextJobNature) {
+    const allowed = (await resolveJobNatureChoiceList(orgId)).map((row) => row.value)
+    if (allowed.length && !allowed.includes(nextJobNature)) {
+      const err = new Error('Selected job nature is not valid.')
+      err.status = 400
+      throw err
+    }
+  }
+
+  const resolved = resolveAssignmentNatureChange({
+    currentJobNature: wr.job_nature,
+    currentPriority: wo.priority || wr.priority,
+    nextJobNature,
+    nextPriority,
+    currentIsBreakdown: Boolean(wr.is_breakdown),
+  })
+  if (!resolved.changes.length && !resolved.breakdownChanged) return null
+
+  const now = new Date().toISOString()
+  const requestUpdate = { updated_at: now }
+  if (nextJobNature !== undefined) {
+    requestUpdate.job_nature = resolved.jobNature
+    requestUpdate.is_breakdown = resolved.isBreakdown
+  }
+  if (nextPriority !== undefined) requestUpdate.priority = resolved.priority || wr.priority
+  const { error: requestError } = await supabaseAdmin
+    .from('work_requests')
+    .update(requestUpdate)
+    .eq('org_id', orgId)
+    .eq('id', wr.id)
+  if (requestError) throw requestError
+
+  if (resolved.breakdownChanged) {
+    const orderUpdate = { is_breakdown: resolved.isBreakdown, updated_at: now }
+    // Moving away from Breakdown: drop the breakdown-only times and hours so a later
+    // completion does not ask for them.
+    if (!resolved.isBreakdown) {
+      orderUpdate.breakdown_start_at = null
+      orderUpdate.breakdown_end_at = null
+      orderUpdate.breakdown_duration_hours = null
+    }
+    const { error: orderError } = await supabaseAdmin
+      .from('manual_work_orders')
+      .update(orderUpdate)
+      .eq('org_id', orgId)
+      .eq('id', wo.id)
+    if (orderError) throw orderError
+    if (!resolved.isBreakdown) {
+      const { error: valuesError } = await supabaseAdmin
+        .from('org_form_field_values')
+        .delete()
+        .eq('org_id', orgId)
+        .eq('form_id', workOrderFormIdForSource(wo.source_type))
+        .eq('record_id', wo.id)
+        .in('field_id', [OPERATIONAL_BREAKDOWN_HOURS_FIELD_ID, ACTIVE_REPAIR_HOURS_FIELD_ID])
+      if (valuesError) throw valuesError
+    }
+  }
+
+  if (nextPriority !== undefined && resolved.priority && resolved.priority !== wr.priority) {
+    await syncWorkRequestPriorityField(orgId, wr.id, resolved.priority)
+  }
+
+  const message = formatChangeMessage('Updated while assigning.', resolved.changes)
+    || 'Updated while assigning.'
+  await addTimelineEvent(orgId, wr.id, 'assignment_updated', message, profileId, {
+    changes: resolved.changes.map(({ key, from, to }) => ({ key, from, to })),
+    manual_work_order_id: wo.id,
+  })
+  await addWorkOrderTimelineEvent(orgId, wo.id, 'assignment_updated', message, profileId, {
+    metadata: { work_request_id: wr.id },
+  })
+
+  return resolved
 }
 
 async function syncWorkOrderAssignees(orgId, workOrderId, employeeIds) {
@@ -1586,6 +1850,33 @@ async function syncWorkOrderAssignees(orgId, workOrderId, employeeIds) {
   if (error) throw error
 }
 
+export function resolveLinkedWorkOrderAssignment({
+  orderToDepartmentId = null,
+  equipmentDepartmentId = null,
+  equipmentLocationId = null,
+  orderToDepartmentLocationId = null,
+  orderFromDepartmentLocationId = null,
+  requesterLocationId = null,
+  approverLocationId = null,
+  singleOrgLocationId = null,
+} = {}) {
+  const departmentId = orderToDepartmentId || equipmentDepartmentId || null
+  const locationId = equipmentLocationId
+    || orderToDepartmentLocationId
+    || orderFromDepartmentLocationId
+    || requesterLocationId
+    || approverLocationId
+    || singleOrgLocationId
+    || null
+  // DB constraint: manual_work_orders_dept_requires_location_chk requires assigned_location_id when assigned_department_id is set
+  const assignedDepartmentId = locationId ? departmentId : null
+  return {
+    departmentId,
+    assignedDepartmentId,
+    assignedLocationId: locationId,
+  }
+}
+
 /**
  * Create a linked manual work order from a work request (approval or auto-convert).
  */
@@ -1602,36 +1893,85 @@ async function createLinkedWorkOrderFromRequest(orgId, profileId, wr, {
   const fieldLimits = await getTextFieldLimitsMap(orgId)
   const limitedAssignmentRemarks = clipTrimmedToLimit(fieldLimits, 'remarks', assignmentRemarks)
   const explicitAssigneeIds = [...new Set((assigneeIds || []).filter(Boolean))]
-  let creatorEmployeeId = null
+  let creatorEmployee = null
   if (!explicitAssigneeIds.length && wr?.request_type === 'user_self' && wr.requested_by) {
-    const creator = await getEmployeeByProfile(orgId, wr.requested_by)
-    creatorEmployeeId = creator?.id || null
+    creatorEmployee = await getEmployeeByProfile(orgId, wr.requested_by)
   }
   const resolvedAssigneeIds = assigneeIdsForUserSelfRequest(
     wr?.request_type,
     explicitAssigneeIds,
-    creatorEmployeeId,
+    creatorEmployee?.id || null,
   )
 
-  const { data: equipment } = await supabaseAdmin
-    .from('equipment')
-    .select('location_id, department_id')
-    .eq('id', wr.equipment_id)
-    .maybeSingle()
+  const { data: equipment } = wr?.equipment_id
+    ? await supabaseAdmin
+        .from('equipment')
+        .select('location_id, department_id')
+        .eq('id', wr.equipment_id)
+        .maybeSingle()
+    : { data: null }
 
-  const departmentId = equipment?.department_id || wr.order_to_department_id
-  let locationId = equipment?.location_id || null
-  if (departmentId && !locationId) {
-    const { data: dept } = await supabaseAdmin
-      .from('departments')
-      .select('location_id')
-      .eq('id', departmentId)
-      .maybeSingle()
-    locationId = dept?.location_id || null
+  const candidateDepartmentId = wr?.order_to_department_id || equipment?.department_id || null
+  let orderToDepartmentLocationId = null
+  let orderFromDepartmentLocationId = null
+  let requesterLocationId = creatorEmployee?.location_id || null
+  let approverLocationId = null
+  let singleOrgLocationId = null
+
+  if (!equipment?.location_id) {
+    const deptIds = [...new Set([candidateDepartmentId, wr?.order_from_department_id].filter(Boolean))]
+    if (deptIds.length) {
+      const { data: depts } = await supabaseAdmin
+        .from('departments')
+        .select('id, location_id')
+        .eq('org_id', orgId)
+        .in('id', deptIds)
+      const deptLocationById = new Map((depts || []).map((d) => [d.id, d.location_id || null]))
+      if (candidateDepartmentId) {
+        orderToDepartmentLocationId = deptLocationById.get(candidateDepartmentId) || null
+      }
+      if (wr?.order_from_department_id) {
+        orderFromDepartmentLocationId = deptLocationById.get(wr.order_from_department_id) || null
+      }
+    }
+
+    if (!orderToDepartmentLocationId && !orderFromDepartmentLocationId) {
+      if (!requesterLocationId && wr?.requested_by) {
+        const reqEmp = await getEmployeeByProfile(orgId, wr.requested_by)
+        requesterLocationId = reqEmp?.location_id || null
+      }
+      if (!requesterLocationId && profileId && profileId !== wr?.requested_by) {
+        const appEmp = await getEmployeeByProfile(orgId, profileId)
+        approverLocationId = appEmp?.location_id || null
+      }
+      if (!requesterLocationId && !approverLocationId) {
+        const { data: activeLocs } = await supabaseAdmin
+          .from('org_locations')
+          .select('id')
+          .eq('org_id', orgId)
+          .eq('is_active', true)
+          .limit(2)
+        if ((activeLocs || []).length === 1) {
+          singleOrgLocationId = activeLocs[0].id
+        }
+      }
+    }
   }
-  // Constraint: department assignment requires a location
-  const assignedDepartmentId = locationId ? departmentId : null
-  const assignedLocationId = locationId
+
+  const {
+    departmentId,
+    assignedDepartmentId,
+    assignedLocationId,
+  } = resolveLinkedWorkOrderAssignment({
+    orderToDepartmentId: wr?.order_to_department_id || null,
+    equipmentDepartmentId: equipment?.department_id || null,
+    equipmentLocationId: equipment?.location_id || null,
+    orderToDepartmentLocationId,
+    orderFromDepartmentLocationId,
+    requesterLocationId,
+    approverLocationId,
+    singleOrgLocationId,
+  })
 
   let workOrder = await getWorkOrderForRequest(orgId, wr.id)
   const sourceType = mapRequestTypeToSource(wr.request_type)
@@ -1693,12 +2033,24 @@ async function createLinkedWorkOrderFromRequest(orgId, profileId, wr, {
     } else {
       workOrder = insert.data
     }
-  } else if (wr.short_description && !String(workOrder.short_description || '').trim()) {
-    await supabaseAdmin
-      .from('manual_work_orders')
-      .update({ short_description: wr.short_description })
-      .eq('id', workOrder.id)
-    workOrder = { ...workOrder, short_description: wr.short_description }
+  } else {
+    const repairPatch = {}
+    if (wr.short_description && !String(workOrder.short_description || '').trim()) {
+      repairPatch.short_description = wr.short_description
+    }
+    if (!workOrder.assigned_location_id && assignedLocationId) {
+      repairPatch.assigned_location_id = assignedLocationId
+    }
+    if (!workOrder.assigned_department_id && assignedDepartmentId && (workOrder.assigned_location_id || assignedLocationId)) {
+      repairPatch.assigned_department_id = assignedDepartmentId
+    }
+    if (Object.keys(repairPatch).length) {
+      await supabaseAdmin
+        .from('manual_work_orders')
+        .update(repairPatch)
+        .eq('id', workOrder.id)
+      workOrder = { ...workOrder, ...repairPatch }
+    }
   }
 
   const linkedNumber = workOrder.wo_number || woNumber

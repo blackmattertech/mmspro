@@ -2,7 +2,7 @@
 -- ══════════════════════════════════════════════════════════════
 -- MMS PRO patch | Safe to re-run | Apply after 139-warranty-reminder-custom.sql
 -- Non-metered equipment can store period running hours for the
--- Reliability Calculator. Metered assets keep using Logbook readings.
+-- Reliability Analysis. Metered assets keep using Logbook readings.
 -- ══════════════════════════════════════════════════════════════
 
 create table if not exists public.equipment_manual_running_hours (

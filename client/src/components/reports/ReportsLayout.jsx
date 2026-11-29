@@ -49,7 +49,7 @@ function ReportExportButton({
   busy = false,
   disabled = false,
   hint,
-  onCsv,
+  onXlsx,
   onPdf,
 }) {
   const [open, setOpen] = useState(false)
@@ -84,7 +84,7 @@ function ReportExportButton({
   const choose = (format) => {
     setOpen(false)
     if (format === 'pdf') onPdf?.()
-    else onCsv?.()
+    else onXlsx?.()
   }
 
   return (
@@ -113,8 +113,8 @@ function ReportExportButton({
       {open && style && createPortal(
         <div className="reports-export-menu" role="menu" aria-label="Export format" {...popoverProps}>
           <p className="reports-export-menu__title">Export as</p>
-          <button type="button" role="menuitem" className="reports-export-menu__choice" onClick={() => choose('csv')}>
-            CSV
+          <button type="button" role="menuitem" className="reports-export-menu__choice" onClick={() => choose('xlsx')}>
+            Excel
           </button>
           <button type="button" role="menuitem" className="reports-export-menu__choice" onClick={() => choose('pdf')}>
             PDF
@@ -295,7 +295,7 @@ export default function ReportsLayout({
   canGenerateReady = false,
   onGenerateReady,
   generatingReady = false,
-  onDownloadCsv,
+  onDownloadXlsx,
   canDownload = true,
   filterActiveCount = 0,
   filters = null,
@@ -378,7 +378,7 @@ export default function ReportsLayout({
     downloadHint,
     downloadDisabled,
     downloading,
-    onDownloadCsv,
+    onDownloadXlsx,
     onDownloadPdf,
   }
 
@@ -442,7 +442,7 @@ export default function ReportsLayout({
                     busy={downloading}
                     disabled={downloadDisabled || !canDownload}
                     hint={downloadHint}
-                    onCsv={onDownloadCsv}
+                    onXlsx={onDownloadXlsx}
                     onPdf={onDownloadPdf}
                   />
                 )}

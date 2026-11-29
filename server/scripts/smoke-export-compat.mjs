@@ -11,6 +11,9 @@ import { wantsBlobExport } from '../lib/exportResponse.js'
 function checkNegotiation() {
   assert.equal(wantsBlobExport({ headers: { 'x-mms-response': 'blob' } }), true)
   assert.equal(wantsBlobExport({ headers: { accept: 'application/pdf' } }), true)
+  assert.equal(wantsBlobExport({
+    headers: { accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  }), true)
   assert.equal(wantsBlobExport({ headers: { accept: 'application/json' } }), false)
   assert.equal(wantsBlobExport({ headers: {} }), false)
   console.log('ok  export negotiation (blob + legacy json)')
@@ -39,7 +42,7 @@ async function checkLiveCors(baseUrl, origin) {
   const allowHeaders = res.headers.get('access-control-allow-headers') || ''
   const allowOrigin = res.headers.get('access-control-allow-origin') || ''
   console.log(`ok  cors probe status=${res.status} allow-origin=${allowOrigin || '(none)'} allow-headers=${allowHeaders || '(none)'}`)
-  // Blob mode primarily uses CORS-safelisted Accept: application/pdf|text/csv.
+  // Blob mode primarily uses CORS-safelisted Accept: application/pdf|spreadsheetml.sheet.
   // X-MMS-Response is optional and only needed after server redeploy allows it.
 }
 

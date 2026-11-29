@@ -14,6 +14,7 @@ import { DataColumnHead, updateColumnFilter } from '../../components/shared/List
 import TableFilterToolbar from '../../components/shared/TableFilterToolbar'
 import TableEmptyRow from '../../components/shared/TableEmptyRow'
 import EditIcon from '../../components/ui/EditIcon'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import TrashIcon from '../../components/ui/TrashIcon'
 import DuplicateRowButton from '../../components/ui/DuplicateRowButton'
 import { createNestedClone, prepareNestedCloneCreate } from '../../lib/nestedClone'
@@ -274,16 +275,14 @@ export default function OthersStatusManage({
                 <>
                   <label className="company-form__field company-form__field--inline others-status-module">
                     <span className="company-form__label">Module</span>
-                    <select
-                      className="company-form__input"
+                    <FilterableSelect
+                      className="company-form__input--select"
                       value={entityType || ''}
-                      onChange={(event) => handleModuleChange(event.target.value)}
+                      onChange={handleModuleChange}
+                      options={STATUS_MODULE_OPTIONS}
                       aria-label="Status module"
-                    >
-                      {STATUS_MODULE_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>{option.label}</option>
-                      ))}
-                    </select>
+                      allowEmpty={false}
+                    />
                   </label>
                   {canManage && (
                     <button

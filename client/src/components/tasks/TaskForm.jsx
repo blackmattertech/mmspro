@@ -57,6 +57,12 @@ export const EMPTY_TASK_FORM = {
   },
 }
 
+const RECURRENCE_CUSTOM_UNIT_OPTIONS = [
+  { value: 'days', label: 'Days' },
+  { value: 'weeks', label: 'Weeks' },
+  { value: 'months', label: 'Months' },
+]
+
 function FormSection({ title, description, children }) {
   return (
     <section className="task-form__section">
@@ -71,6 +77,10 @@ function FormSection({ title, description, children }) {
   )
 }
 
+/**
+ * Use as="div" when children contain a rich text editor: a label element would forward
+ * clicks to the first button in the editor toolbar (Bold) and toggle formatting.
+ */
 function FormField({
   label,
   required = false,
@@ -78,10 +88,11 @@ function FormField({
   hint,
   maxLength,
   fieldType,
+  as: Tag = 'label',
   children,
 }) {
   return (
-    <label className={`company-form__field${fullWidth ? ' company-form__field--full' : ''}`}>
+    <Tag className={`company-form__field${fullWidth ? ' company-form__field--full' : ''}`}>
       {label && (
         <FormLabel fieldType={fieldType} limit={maxLength}>
           {label}
@@ -90,7 +101,7 @@ function FormField({
       )}
       {children}
       {hint && <span className="task-form__hint">{hint}</span>}
-    </label>
+    </Tag>
   )
 }
 
@@ -120,16 +131,29 @@ function MetaSelect({ label, value, onChange, options, placeholder = 'Default' }
             aria-hidden="true"
           />
         )}
-        <select
-          className="company-form__input task-form__meta-select-input"
+        <FilterableSelect
+          className="task-form__meta-select-input"
           value={value || ''}
-          onChange={(e) => onChange(e.target.value)}
-        >
-          <option value="">{placeholder}</option>
-          {options.map((opt) => (
-            <option key={opt.id} value={opt.id}>{opt.name}</option>
-          ))}
-        </select>
+          onChange={onChange}
+          options={options}
+          getOptionValue={(opt) => opt.id}
+          getOptionLabel={(opt) => opt.name}
+          renderOption={(opt) => (
+            <span className="task-form__meta-option">
+              {opt.color ? (
+                <span
+                  className="task-form__meta-swatch"
+                  style={{ background: opt.color }}
+                  aria-hidden="true"
+                />
+              ) : null}
+              {opt.name}
+            </span>
+          )}
+          placeholder={placeholder}
+          emptyLabel={placeholder}
+          allowEmpty
+        />
       </div>
     </FormField>
   )
@@ -412,6 +436,7 @@ export default function TaskForm({
           </div>
 
           <FormField
+            as="div"
             label="Detailed Description"
             required
             fullWidth
@@ -443,15 +468,13 @@ export default function TaskForm({
             </FormField>
 
             <FormField label="Task Type" required>
-              <select
-                className="company-form__input"
+              <FilterableSelect
+                className="company-form__input--select"
                 value={values.visibility_type}
-                onChange={(e) => setField('visibility_type', e.target.value)}
-              >
-                {VISIBILITY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
+                onChange={(next) => setField('visibility_type', next)}
+                options={VISIBILITY_OPTIONS}
+                allowEmpty={false}
+              />
             </FormField>
 
             <MetaSelect
@@ -481,15 +504,13 @@ export default function TaskForm({
             )}
 
             <FormField label="Recurring Task">
-              <select
-                className="company-form__input"
+              <FilterableSelect
+                className="company-form__input--select"
                 value={values.task_type}
-                onChange={(e) => setField('task_type', e.target.value)}
-              >
-                {TASK_TYPE_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
+                onChange={(next) => setField('task_type', next)}
+                options={TASK_TYPE_OPTIONS}
+                allowEmpty={false}
+              />
             </FormField>
           </div>
 
@@ -651,15 +672,13 @@ export default function TaskForm({
         <FormSection title="Recurrence pattern" description="How often this task should repeat.">
           <div className="company-form__grid task-form__grid">
             <FormField label="Frequency">
-              <select
-                className="company-form__input"
+              <FilterableSelect
+                className="company-form__input--select"
                 value={values.recurrence.frequency}
-                onChange={(e) => setField('recurrence', { ...values.recurrence, frequency: e.target.value })}
-              >
-                {RECURRENCE_FREQUENCY_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>{opt.label}</option>
-                ))}
-              </select>
+                onChange={(next) => setField('recurrence', { ...values.recurrence, frequency: next })}
+                options={RECURRENCE_FREQUENCY_OPTIONS}
+                allowEmpty={false}
+              />
             </FormField>
 
             {values.recurrence.frequency === 'custom' && (
@@ -677,18 +696,16 @@ export default function TaskForm({
                   />
                 </FormField>
                 <FormField label="Unit">
-                  <select
-                    className="company-form__input"
+                  <FilterableSelect
+                    className="company-form__input--select"
                     value={values.recurrence.custom_unit}
-                    onChange={(e) => setField('recurrence', {
+                    onChange={(next) => setField('recurrence', {
                       ...values.recurrence,
-                      custom_unit: e.target.value,
+                      custom_unit: next,
                     })}
-                  >
-                    <option value="days">Days</option>
-                    <option value="weeks">Weeks</option>
-                    <option value="months">Months</option>
-                  </select>
+                    options={RECURRENCE_CUSTOM_UNIT_OPTIONS}
+                    allowEmpty={false}
+                  />
                 </FormField>
               </>
             )}
@@ -754,15 +771,13 @@ export default function TaskForm({
       <FormSection title="Reminders" description="Add one or more reminders before the due date.">
         <div className="task-form__reminder-add company-form__grid task-form__grid task-form__grid--3">
           <FormField label="Reminder">
-            <select
-              className="company-form__input"
+            <FilterableSelect
+              className="company-form__input--select"
               value={reminderType}
-              onChange={(e) => setReminderType(e.target.value)}
-            >
-              {REMINDER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
+              onChange={setReminderType}
+              options={REMINDER_OPTIONS}
+              allowEmpty={false}
+            />
           </FormField>
 
           {reminderType === 'custom' && (
@@ -819,15 +834,13 @@ export default function TaskForm({
           {(values.references || []).map((ref, index) => (
             <div key={index} className="task-link-row">
               <FormField label="Reference Type">
-                <select
-                  className="company-form__input"
+                <FilterableSelect
+                  className="company-form__input--select"
                   value={ref.reference_type || 'custom'}
-                  onChange={(e) => updateReference(index, 'reference_type', e.target.value)}
-                >
-                  {REFERENCE_TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                  onChange={(next) => updateReference(index, 'reference_type', next)}
+                  options={REFERENCE_TYPE_OPTIONS}
+                  allowEmpty={false}
+                />
               </FormField>
               <FormField label="Reference Number">
                 <input
@@ -856,7 +869,7 @@ export default function TaskForm({
       {isEdit && (
         <FormSection title="Section E — Task Updates" description="Follow-up notes and completion details.">
           <div className="company-form__grid task-form__grid">
-            <FormField label="Follow-up Remarks" fullWidth maxLength={maxLength('follow_up_remarks')}>
+            <FormField as="div" label="Follow-up Remarks" fullWidth maxLength={maxLength('follow_up_remarks')}>
               <SpellcheckInput
                 richText
                 multiline
@@ -867,7 +880,7 @@ export default function TaskForm({
                 maxLength={maxLength('follow_up_remarks')}
               />
             </FormField>
-            <FormField label="Next Action" fullWidth>
+            <FormField as="div" label="Next Action" fullWidth>
               <SpellcheckInput
                 richText
                 multiline
@@ -877,7 +890,7 @@ export default function TaskForm({
                 onChange={(e) => setField('next_action', e.target.value)}
               />
             </FormField>
-            <FormField label="Completion Remarks" fullWidth maxLength={maxLength('completion_remarks')}>
+            <FormField as="div" label="Completion Remarks" fullWidth maxLength={maxLength('completion_remarks')}>
               <SpellcheckInput
                 richText
                 multiline

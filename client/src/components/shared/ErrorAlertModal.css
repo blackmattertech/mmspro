@@ -1,5 +1,68 @@
-.error-alert-overlay {
-  z-index: 1400;
+html body .error-alert-overlay.company-modal-overlay {
+  position: fixed;
+  inset: 0;
+  left: 0;
+  z-index: 4000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(17, 24, 39, 0.5);
+}
+
+html body .error-alert-modal.company-modal {
+  width: min(440px, 100%);
+  max-height: min(80vh, 640px);
+  margin: auto;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+html body .error-alert-modal .company-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+html body .error-alert-modal .company-modal__header h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #111827;
+}
+
+html body .error-alert-modal .company-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+html body .error-alert-modal .company-btn {
+  min-width: 88px;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #e11d48;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body:has(.error-alert-overlay) .wo-alert--error,
+body:has(.error-alert-overlay) .company-error,
+body:has(.error-alert-overlay) .company-alert:not(.company-alert--success):not(.company-alert--warning),
+body:has(.error-alert-overlay) .admin-modal__error,
+body:has(.error-alert-overlay) .admin-alert:not(.admin-alert--success):not([data-app-error-skip]),
+body:has(.error-alert-overlay) .login-form__error,
+body:has(.error-alert-overlay) .wo-progress-editor__error {
+  visibility: hidden;
 }
 
 .error-alert-modal__banner {

@@ -6,7 +6,7 @@ import {
   requireModulePermission,
   loadOrgPermissions,
 } from '../../middleware/modulePermission.js'
-import { listEnvelope, parseListControls, sendCsv } from '../../lib/listQuery.js'
+import { listEnvelope, parseListControls, sendExcel } from '../../lib/listQuery.js'
 import {
   listTasks,
   countTaskTabs,
@@ -415,7 +415,7 @@ router.get('/', canRead, async (req, res) => {
       { withCount: true },
     )
     if (controls.exportCsv) {
-      sendCsv(res, 'tasks.csv', page.items || [], [
+      await sendExcel(res, 'tasks.xlsx', page.items || [], [
         { label: 'Task #', value: (row) => row.task_number },
         { label: 'Title', value: (row) => row.title },
         { label: 'Short description', value: (row) => row.short_description },

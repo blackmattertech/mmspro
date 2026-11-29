@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createAdminPlan, deleteAdminPlan, getAdminPlans, updateAdminPlan } from '../../lib/api'
-import { downloadClientCsv } from '../../lib/clientCsv'
+import { downloadClientExcel } from '../../lib/clientExcel'
 import { ExportCsvButton } from '../../components/shared/ListTableChrome'
 import TrashIcon from '../../components/ui/TrashIcon'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import { useAuth } from '../../hooks/useAuth'
 import { useProfile } from '../../hooks/useProfile'
 import './Plans.css'
@@ -421,7 +422,7 @@ export default function Plans() {
         </div>
         <div className="plans-top__tools">
           <ExportCsvButton
-            onClick={() => downloadClientCsv('plans.csv', visiblePlans, [
+            onClick={() => downloadClientExcel('plans.xlsx', visiblePlans, [
               { label: 'Name', value: (row) => row.name },
               { label: 'Description', value: (row) => row.description },
               { label: 'Interval', value: (row) => row.interval_type },
@@ -673,11 +674,12 @@ export default function Plans() {
             </label>
             <label>
               <span>Plan Type <em>*</em></span>
-              <select value={form.interval_type} onChange={(event) => chooseInterval(event.target.value)}>
-                {INTERVALS.map((item) => (
-                  <option key={item.value} value={item.value}>{item.label}</option>
-                ))}
-              </select>
+              <FilterableSelect
+                value={form.interval_type}
+                onChange={chooseInterval}
+                options={INTERVALS}
+                allowEmpty={false}
+              />
             </label>
             <label className="plans-form__validity">
               <span>Validity (Days) <em>*</em></span>

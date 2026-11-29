@@ -13,11 +13,15 @@ import { persistFormFileValues } from '../../lib/workOrderFileValues'
 import { parseLayoutId } from '../../lib/formLayoutIds'
 import { templateAssetFieldValues } from '../../lib/recordTemplates'
 import {
-  canonicalPriority,
+  resolveManualWorkOrderLayoutFields,
+  seedManualWorkOrderLayoutValues,
+} from '../../lib/manualWorkOrderLayoutValues'
+import {
   findLayoutFieldByHint,
   isAssetPickerLayoutField,
+  clubSectionPages,
   layoutForSections,
-  manualWorkOrderPages,
+  manualWorkOrderSteps,
   prepareManualLayout,
   readFieldValue,
 } from '../../lib/manualWorkOrderWizard'
@@ -146,6 +150,7 @@ export default function ManualWorkOrderWizard({
   const [step, setStep] = useState(1)
   const [stepError, setStepError] = useState(null)
   const seededRef = useRef(false)
+  const layoutSeedRef = useRef('')
   const formTopRef = useRef(null)
 
   const displayLayout = useMemo(() => {
@@ -154,7 +159,7 @@ export default function ManualWorkOrderWizard({
   }, [form.layout, form.catalogFields, ctx?.job_natures])
 
   const wizardSteps = useMemo(
-    () => manualWorkOrderPages(displayLayout, { sectionsPerPage: 2 }),
+    () => clubSectionPages(manualWorkOrderSteps(displayLayout)),
     [displayLayout],
   )
   const lastStepId = wizardSteps[wizardSteps.length - 1]?.id || 1
@@ -233,6 +238,25 @@ export default function ManualWorkOrderWizard({
     if (record.work_end_at) setWorkEndAt(record.work_end_at)
   }, [record, layoutValues, extras.loading, extras.setValues])
 
+  useEffect(() => {
+    const seedId = record?.id ? String(record.id) : ''
+    if (!seedId || !displayLayout) return
+    if (extras.loading) {
+      if (layoutSeedRef.current === seedId) layoutSeedRef.current = ''
+      return
+    }
+    if (layoutSeedRef.current === seedId) return
+    layoutSeedRef.current = seedId
+    const patch = seedManualWorkOrderLayoutValues({
+      layout: displayLayout,
+      layoutValues: extras.values,
+      record,
+    })
+    if (Object.keys(patch).length) {
+      extras.setValues((prev) => ({ ...patch, ...(prev || {}) }))
+    }
+  }, [record, displayLayout, extras.loading, extras.values, extras.setValues])
+
   const orderToFromLayout = readFieldValue(displayLayout, extras.values, ['order_to_department_id', 'orderto'])
   useEffect(() => {
     if (!orderToFromLayout || assignedDepartmentId) return
@@ -286,43 +310,39 @@ export default function ManualWorkOrderWizard({
 
   const nativePayload = useCallback(() => {
     const values = extras.values || {}
-    const shortDescription = readFieldValue(displayLayout, values, ['short_description', 'shortdescription'])
-    const problemDescription = readFieldValue(displayLayout, values, [
-      'problem_description',
-      'detaileddescription',
-    ]) || shortDescription
-    const priority = canonicalPriority(
-      readFieldValue(displayLayout, values, ['priority', 'jobpriority']),
-    ) || 'medium'
-    const layoutStart = readFieldValue(displayLayout, values, ['work_start_at', 'startdatetime', 'startdate'])
-    const layoutEnd = readFieldValue(displayLayout, values, ['work_end_at', 'enddatetime', 'enddate'])
+    const layoutFields = resolveManualWorkOrderLayoutFields({
+      layout: displayLayout,
+      layoutValues: values,
+      record,
+      state: { workStartAt, workEndAt },
+    })
     return {
-      shortDescription,
-      problemDescription,
-      priority,
+      shortDescription: layoutFields.shortDescription,
+      problemDescription: layoutFields.problemDescription,
+      priority: layoutFields.priority,
       equipmentId: equipmentId || null,
       assignedDepartmentId: departmentIdForAssets || null,
       assignedLocationId: assignedLocationId || null,
       assignedEmployeeIds: assigneeIds,
-      vendorId: readFieldValue(displayLayout, values, ['vendor_id', 'vendor']) || null,
-      vendorExpense: readFieldValue(displayLayout, values, ['vendor_expense', 'vendorexpences', 'vendorexpenses']) || null,
-      labourCount: readFieldValue(displayLayout, values, ['labour_count', 'labourcount']) || null,
-      workStartAt: workStartAt || layoutStart || null,
-      workEndAt: workEndAt || layoutEnd || null,
-      jobDescription: readFieldValue(displayLayout, values, ['job_description', 'detailedjobdescription']) || null,
-      rootCause: readFieldValue(displayLayout, values, ['root_cause', 'rootcauseanalysis']) || null,
-      actionTaken: readFieldValue(displayLayout, values, ['action_taken', 'actiontaken']) || null,
-      specialToolsUsed: readFieldValue(displayLayout, values, ['special_tools_used', 'specialtoolsused']) || null,
-      safetyPrecautions: readFieldValue(displayLayout, values, ['safety_precautions', 'safetyprecautiontaken']) || null,
-      lessonsLearned: readFieldValue(displayLayout, values, ['lessons_learned', 'specialnotes']) || null,
-      executionRemarks: readFieldValue(displayLayout, values, ['execution_remarks', 'remarks', 'remark']) || null,
+      vendorId: layoutFields.vendorId,
+      vendorExpense: layoutFields.vendorExpense,
+      labourCount: layoutFields.labourCount,
+      workStartAt: layoutFields.layoutStart || workStartAt || null,
+      workEndAt: layoutFields.layoutEnd || workEndAt || null,
+      jobDescription: layoutFields.jobDescription,
+      rootCause: layoutFields.rootCause,
+      actionTaken: layoutFields.actionTaken,
+      specialToolsUsed: layoutFields.specialToolsUsed,
+      safetyPrecautions: layoutFields.safetyPrecautions,
+      lessonsLearned: layoutFields.lessonsLearned,
+      executionRemarks: layoutFields.executionRemarks,
       materialConsumed: serializeMaterialConsumed(materialRows) || null,
       permitRequired,
       permitTypes: permitRequired ? permitRows.map((row) => row.type).filter(Boolean) : [],
       permitNumber: permitRequired ? (permitRows.find((row) => row.number)?.number || null) : null,
       permitIssueAt: permitRequired ? (permitRows.find((row) => row.issue_at)?.issue_at || null) : null,
       permitExpiryAt: permitRequired ? (permitRows.find((row) => row.expiry_at)?.expiry_at || null) : null,
-      isBreakdown: /breakdown/i.test(String(readFieldValue(displayLayout, values, ['job_nature', 'jobnature']) || '')),
+      isBreakdown: layoutFields.isBreakdown,
       checklistId,
       checklistOn,
       checklistRequired,
@@ -337,6 +357,7 @@ export default function ManualWorkOrderWizard({
     displayLayout,
     equipmentId,
     extras.values,
+    record,
     materialRows,
     permitRequired,
     permitRows,

@@ -25,6 +25,7 @@ import CatalogExtrasGrid from '../forms/CatalogExtrasGrid'
 import OrderedFormLayout from '../forms/OrderedFormLayout'
 import ChecklistOptIn from '../forms/ChecklistOptIn'
 import { listMissingRequiredLayoutFields, splitBoundValues } from '../../lib/formFieldSources'
+import { resolvePmPlanBoundFields, seedPmPlanLayoutValues } from '../../lib/pmPlanFormValues'
 import { useMandatoryFieldAlert } from '../../hooks/useMandatoryFieldAlert'
 import { layoutRequiresChecklist } from '../../lib/formSkips'
 import {
@@ -67,6 +68,13 @@ function PmFormSection({ id, title, hint = null, badge = null, children }) {
     </section>
   )
 }
+
+const CUSTOM_UNIT_OPTIONS = [
+  { value: 'day', label: 'Day' },
+  { value: 'week', label: 'Week' },
+  { value: 'month', label: 'Month' },
+  { value: 'year', label: 'Year' },
+]
 
 const STEPS = [
   { id: 1, label: 'Plan details' },
@@ -237,6 +245,27 @@ export default function PmPlanModal({ plan, saving, onClose, onSave }) {
     setError(null)
     setAssetFieldValues(templateAssetFieldValues(plan))
   }, [plan])
+
+  const planSeedRef = useRef('')
+  useEffect(() => {
+    const seedId = plan?.id || plan?.clone_of_id || ''
+    if (!seedId || !hasLayout || !displayLayout) return
+    if (extras.loading) {
+      if (planSeedRef.current === seedId) planSeedRef.current = ''
+      return
+    }
+    if (planSeedRef.current === seedId) return
+    planSeedRef.current = seedId
+    const patch = seedPmPlanLayoutValues({
+      hasLayout,
+      layout: displayLayout,
+      layoutValues: extras.values,
+      plan,
+    })
+    if (Object.keys(patch).length) {
+      extras.setValues((prev) => ({ ...patch, ...(prev || {}) }))
+    }
+  }, [plan, hasLayout, displayLayout, extras.loading, extras.values, extras.setValues])
 
   const equipmentSeedKey = useRef('')
   useEffect(() => {
@@ -453,12 +482,12 @@ export default function PmPlanModal({ plan, saving, onClose, onSave }) {
         catalogValues: extras.values,
       })
       if (missing.length) {
-        setError(showMissing(missing))
+        showMissing(missing)
         return false
       }
       const groupErrors = validateRepeatableGroups(targetLayout, extras.values, { actors: formActors })
       if (groupErrors.length) {
-        setError(groupErrors[0])
+        setError(groupErrors.join('\n'))
         return false
       }
       clearMandatoryHighlight()
@@ -481,7 +510,7 @@ export default function PmPlanModal({ plan, saving, onClose, onSave }) {
       clearMandatoryHighlight()
       return true
     }
-    setError(showMissing(missingRows))
+    showMissing(missingRows)
     setStep(1)
     return false
   }
@@ -512,16 +541,22 @@ export default function PmPlanModal({ plan, saving, onClose, onSave }) {
 
     try {
       const { native, extras: extraValues } = splitBoundValues('pm.plan', extras.values, layout)
+      const bound = resolvePmPlanBoundFields({
+        hasLayout,
+        layout: displayLayout,
+        layoutValues: extras.values,
+        form,
+      })
       const saved = await onSave({
-        name: form.name.trim() || 'Untitled plan',
-        department_id: form.department_id || native.department_id || null,
-        location_id: form.location_id || native.location_id || null,
-        area_id: form.area_id || native.area_id || null,
-        equipment_id: form.equipment_id || native.equipment_id || null,
-        activity_type_id: form.activity_type_id || native.activity_type_id || null,
-        work_center: form.work_center.trim() || 'General',
-        priority: form.priority,
-        status: form.status,
+        name: String(bound.name || '').trim() || 'Untitled plan',
+        department_id: bound.department_id || native.department_id || null,
+        location_id: bound.location_id || native.location_id || null,
+        area_id: bound.area_id || native.area_id || null,
+        equipment_id: bound.equipment_id || native.equipment_id || null,
+        activity_type_id: bound.activity_type_id || native.activity_type_id || null,
+        work_center: String(bound.work_center || '').trim() || 'General',
+        priority: bound.priority,
+        status: bound.status,
         schedule_type: form.schedule_type,
         is_recurring: Boolean(form.is_recurring !== false),
         calendar_unit: form.calendar_unit,
@@ -538,15 +573,15 @@ export default function PmPlanModal({ plan, saving, onClose, onSave }) {
         last_service_date: form.last_service_date || null,
         reading_interval: form.reading_interval === '' ? null : Number(form.reading_interval),
         whichever_comes_first: form.schedule_type === 'both' ? Boolean(form.whichever_comes_first) : true,
-        checklist_template_id: form.checklist_template_id || native.checklist_template_id || null,
+        checklist_template_id: bound.checklist_template_id || native.checklist_template_id || null,
         contractor_vendor_id: null,
         estimated_labour_hours: null,
         estimated_duration_hours: null,
         required_tools: null,
         required_skills: null,
         allow_multiple_open: form.is_recurring !== false,
-        technician_ids: form.technician_ids?.length
-          ? form.technician_ids
+        technician_ids: bound.technician_ids?.length
+          ? bound.technician_ids
           : (Array.isArray(native.technician_ids) ? native.technician_ids : []),
       })
       const recordId = saved?.id || plan?.id
@@ -664,16 +699,13 @@ export default function PmPlanModal({ plan, saving, onClose, onSave }) {
               </label>
               <label className="company-form__field">
                 <span className="company-form__label">Custom unit</span>
-                <select
-                  className="company-form__input"
+                <FilterableSelect
+                  className="company-form__input--select"
                   value={form.custom_unit}
-                  onChange={(e) => setField('custom_unit', e.target.value)}
-                >
-                  <option value="day">Day</option>
-                  <option value="week">Week</option>
-                  <option value="month">Month</option>
-                  <option value="year">Year</option>
-                </select>
+                  onChange={(next) => setField('custom_unit', next)}
+                  options={CUSTOM_UNIT_OPTIONS}
+                  allowEmpty={false}
+                />
               </label>
             </div>
           )}

@@ -67,6 +67,19 @@ html body .company-modal.qr-labels {
   min-width: 0;
 }
 
+.qr-labels__option {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.qr-labels__option-group {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--color-gray-blue);
+}
+
 .qr-labels__multi-btn,
 .qr-labels__field select.company-form__input,
 .qr-labels__field input.company-form__input {

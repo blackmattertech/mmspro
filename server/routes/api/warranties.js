@@ -10,6 +10,7 @@ import {
   getWarrantyDetail,
   createWarranty,
   updateWarranty,
+  listWarrantyResponsibleEmployees,
   deleteWarranty,
   addWarrantyDocument,
   updateWarrantyDocument,
@@ -21,7 +22,8 @@ import {
 } from '../../lib/warrantyBulkService.js'
 import { bufferFromBase64Upload, excelFilePayload } from '../../lib/excelTemplate.js'
 import { enqueueOrRunBulkImport, sendBulkImportResponse, wantsSyncImport } from '../../lib/bulkImportEnqueue.js'
-import { parseListControls, sendCsv } from '../../lib/listQuery.js'
+import { parseListControls, sendExcel } from '../../lib/listQuery.js'
+import { getScopedDepartmentId } from '../../lib/orgPermissions.js'
 
 const router = Router()
 
@@ -59,11 +61,10 @@ router.get('/', canRead, async (req, res) => {
       offset: controls.exportCsv ? 0 : page.offset,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'warranties.csv', rows.items || rows || [], [
+      await sendExcel(res, 'warranties.xlsx', rows.items || rows || [], [
         { label: 'S.No', value: (row) => row.serial_number },
         { label: 'Make', value: (row) => row.make },
         { label: 'Vendor', value: (row) => row.vendor },
-        { label: 'Purchase date', value: (row) => row.purchase_date },
         { label: 'PO number', value: (row) => row.po_number },
         { label: 'PO date', value: (row) => row.po_date },
         { label: 'Invoice number', value: (row) => row.invoice_number },
@@ -86,9 +87,19 @@ router.get('/', canRead, async (req, res) => {
   }
 })
 
+router.get('/responsible-employees', canRead, async (req, res) => {
+  try {
+    res.json(await listWarrantyResponsibleEmployees(req.userProfile.org_id, req.orgPermissions))
+  } catch (err) {
+    res.status(500).json({ error: err.message })
+  }
+})
+
 router.get('/template', canCreate, async (req, res) => {
   try {
-    const buffer = await buildWarrantiesTemplate(req.userProfile.org_id)
+    const buffer = await buildWarrantiesTemplate(req.userProfile.org_id, {
+      departmentId: getScopedDepartmentId(req.orgPermissions),
+    })
     res.json(excelFilePayload('warranties-template.xlsx', buffer))
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message })
@@ -99,9 +110,13 @@ router.post('/import', canCreate, async (req, res) => {
   try {
     const buffer = bufferFromBase64Upload(req.body?.data)
     const dryRun = req.body?.dry_run === true
+    const departmentId = getScopedDepartmentId(req.orgPermissions)
     // Preview stays synchronous for the confirm UX
     if (dryRun) {
-      const result = await bulkImportWarranties(req.userProfile.org_id, buffer, { dryRun: true })
+      const result = await bulkImportWarranties(req.userProfile.org_id, buffer, {
+        dryRun: true,
+        departmentId,
+      })
       res.json(result)
       return
     }
@@ -111,7 +126,7 @@ router.post('/import', canCreate, async (req, res) => {
       templateKey: 'warranties',
       fileName: 'warranties.xlsx',
       buffer,
-      context: { dryRun: false },
+      context: { dryRun: false, departmentId },
       forceSync: wantsSyncImport(req),
     })
     sendBulkImportResponse(res, outcome)
@@ -134,6 +149,7 @@ router.post('/', canCreate, async (req, res) => {
   try {
     const row = await createWarranty(req.userProfile.org_id, req.body, {
       profileId: req.userProfile.id,
+      session: req.orgPermissions,
     })
     res.status(201).json(row)
   } catch (err) {
@@ -143,7 +159,9 @@ router.post('/', canCreate, async (req, res) => {
 
 router.patch('/:id', canUpdate, assertOrgOwnership('warranties'), async (req, res) => {
   try {
-    const row = await updateWarranty(req.userProfile.org_id, req.params.id, req.body)
+    const row = await updateWarranty(req.userProfile.org_id, req.params.id, req.body, {
+      session: req.orgPermissions,
+    })
     res.json(row)
   } catch (err) {
     res.status(err.status || 400).json({ error: err.message })

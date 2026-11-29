@@ -57,16 +57,9 @@ export async function listWarrantyNotifyProfileIds(orgId, {
   return [...profileIds]
 }
 
-/** Email the warranty contact when present (may not have a profile). */
-export async function emailWarrantyContact(warranty, { title, body }) {
-  const to = String(warranty?.contact_email || '').trim()
-  if (!to) return
-  await sendNotificationEmail({
-    to,
-    toName: warranty.contact_name || to,
-    title,
-    body,
-  }).catch((err) => {
-    console.error('[warrantyExpiry] contact email failed', err.message)
+/** Email the responsible person directly when they have no account to notify. */
+export async function emailWarrantyResponsible({ to, name }, { title, body }) {
+  await sendNotificationEmail({ to, toName: name, title, body }).catch((err) => {
+    console.error('[warrantyExpiry] responsible email failed', err.message)
   })
 }

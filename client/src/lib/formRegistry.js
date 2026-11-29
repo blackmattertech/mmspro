@@ -111,10 +111,11 @@ const WORK_REQUEST_CREATE = form('work_request.create', 'Work request', [
   ]),
 ], { permissionKey: 'work_request_create', catalogMode: 'all' })
 
-function woAssignmentSection({ requiredAssignees = true } = {}) {
+function woAssignmentSection({ requiredAssignees = true, jobNature = false } = {}) {
   return section('wo_assign', 'Assignment', [
     field('assignee_ids', 'Technicians', { type: 'dropdown', required: requiredAssignees, compound: true, colSpan: 100 }),
     field('work_center', 'Work center', { type: 'dropdown', required: true }),
+    ...(jobNature ? [field('job_nature', 'Job nature', { type: 'dropdown' })] : []),
     field('priority', 'Priority', { type: 'dropdown' }),
     field('planned_start_at', 'Planned start', { type: 'datetime' }),
     field('planned_end_at', 'Planned end', { type: 'datetime' }),
@@ -166,7 +167,7 @@ const WR_TO_WO_INFO = 'Work Request fields stay on the Work Request form and sho
 const WORK_ORDERS_FROM_REQUEST = form(
   'work_orders.from_work_request',
   'Work Request to Work Order',
-  [woAssignmentSection({ requiredAssignees: true }), ...woExecutionSections()],
+  [woAssignmentSection({ requiredAssignees: true, jobNature: true }), ...woExecutionSections()],
   {
     permissionKey: 'work_orders_received',
     catalogMode: 'all',

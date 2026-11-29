@@ -12,14 +12,6 @@ export const ACCESS_MODULE_GROUPS = [
     ],
   },
   {
-    id: 'equipment',
-    label: 'Assets',
-    modules: [
-      { key: 'equipment', label: 'Assets', actions: ['create', 'read', 'update', 'delete'] },
-      { key: 'areas', label: 'Areas', actions: ['create', 'read', 'update', 'delete'] },
-    ],
-  },
-  {
     id: 'work_request',
     label: 'Work Request',
     modules: [
@@ -64,17 +56,24 @@ export const ACCESS_MODULE_GROUPS = [
     ],
   },
   {
-    id: 'tasks_followups',
-    label: 'Tasks & Follow-ups',
-    modules: [
-      { key: 'tasks_followups', label: 'Tasks & Follow-ups', actions: ['create', 'read', 'update', 'delete'] },
-    ],
-  },
-  {
     id: 'logbook',
     label: 'Meter reading',
     modules: [
       { key: 'logbook', label: 'Meter reading', actions: ['create', 'read', 'delete'] },
+    ],
+  },
+  {
+    id: 'reliability',
+    label: 'Reliability Analysis',
+    modules: [
+      { key: 'reliability', label: 'Reliability Analysis', actions: ['create', 'read', 'update', 'delete'] },
+    ],
+  },
+  {
+    id: 'tasks_followups',
+    label: 'Tasks & Follow-ups',
+    modules: [
+      { key: 'tasks_followups', label: 'Tasks & Follow-ups', actions: ['create', 'read', 'update', 'delete'] },
     ],
   },
   {
@@ -106,6 +105,8 @@ export const ACCESS_MODULE_GROUPS = [
     id: 'masters',
     label: 'Masters',
     modules: [
+      { key: 'equipment', label: 'Assets', actions: ['create', 'read', 'update', 'delete'] },
+      { key: 'areas', label: 'Areas', actions: ['create', 'read', 'update', 'delete'] },
       { key: 'work_centers', label: 'Work Center', actions: ['create', 'read', 'update', 'delete'] },
       { key: 'uoms', label: 'UOM', actions: ['create', 'read', 'update', 'delete'] },
       { key: 'vendors', label: 'Vendors', actions: ['create', 'read', 'update', 'delete'] },
@@ -120,8 +121,6 @@ export const ACCESS_MODULE_GROUPS = [
       { key: 'roles_access', label: 'Roles & Access', actions: ['create', 'read', 'update', 'delete'] },
       { key: 'approvals', label: 'Approvals', actions: ['read', 'update'] },
       { key: 'settings', label: 'Settings', actions: ['read', 'update'] },
-      { key: 'import', label: 'Import', actions: ['create', 'read'] },
-      { key: 'export', label: 'Export', actions: ['read'] },
     ],
   },
 ]
@@ -161,7 +160,7 @@ export const MODULE_LEGACY_EXPAND = {
 
 /** Parent grants children; children do not grant the parent. */
 export const MODULE_PARENT_GRANTS = {
-  settings: ['approvals', 'import', 'export'],
+  settings: ['approvals'],
 }
 
 export const WORK_REQUEST_MODULE_KEYS = [

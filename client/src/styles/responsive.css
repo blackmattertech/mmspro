@@ -40,10 +40,6 @@
     top: var(--mobile-topbar-height);
   }
 
-  #root .import-page__setup {
-    top: calc(var(--mobile-topbar-height) + 12px);
-  }
-
   #root .dash-header,
   #root .dashboard__content,
   #root .company-page__header,
@@ -197,7 +193,6 @@
   #root .task-detail-grid,
   #root .reports-filters__grid,
   #root .reports-filters__grid--3,
-  #root .import-page__layout,
   #root .checklist-builder,
   #root .asset-layout-modal__body,
   #root .employee-detail__grid,

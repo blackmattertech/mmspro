@@ -1,7 +1,10 @@
 import { useMemo, useState } from 'react'
 import { TableColumnHead } from '../shared/ListTableChrome'
+import { isColumnFilterActive, matchesColumnFilter } from '../../lib/columnFilter'
 import '../shared/ListTableChrome.css'
 import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
+import { useTablePagination } from '../../hooks/useTablePagination'
+import TablePagination from '../shared/TablePagination'
 import {
   formatNumberCell,
   formatPctCell,
@@ -9,6 +12,14 @@ import {
 } from './reliabilityFormat'
 import { EQUIPMENT_DETAILS_COLUMNS } from './equipmentDetailsColumns'
 import ReliabilityTableToolbar, { ReliabilityColumnPicker } from './ReliabilityTableToolbar'
+import '../shared/StatusCountBar.css'
+import '../shared/StatusPhaseBar.css'
+
+const STATUS_PILLS = [
+  { id: 'all', label: 'All', color: null },
+  { id: 'withFailures', label: 'With failures', color: '#ef4444' },
+  { id: 'noFailures', label: 'No failures', color: '#22c55e' },
+]
 
 function cellValue(row, columnId) {
   switch (columnId) {
@@ -51,6 +62,30 @@ function cellValue(row, columnId) {
   }
 }
 
+const NUMERIC_COLUMNS = new Set([
+  'runningHours',
+  'failures',
+  'calendarBdHours',
+  'operationalBdHours',
+  'repairHours',
+  'otherHours',
+  'mtbf',
+  'mttr',
+  'failureRate',
+  'reliabilityPct',
+  'inherentPct',
+  'operationalPct',
+])
+
+function filterKind(columnId) {
+  return NUMERIC_COLUMNS.has(columnId) ? 'number' : 'text'
+}
+
+function filterCell(row, columnId) {
+  if (NUMERIC_COLUMNS.has(columnId)) return row?.[columnId]
+  return cellValue(row, columnId)
+}
+
 function sortValue(row, columnId) {
   const raw = row?.[columnId]
   if (raw == null || raw === '') return null
@@ -70,6 +105,8 @@ export default function EquipmentDetailsTable({
   const items = Array.isArray(rows) ? rows : []
   const [columnFilters, setColumnFilters] = useState({})
   const [sort, setSort] = useState(null)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
   const {
     visibleColumnIds,
     columnOrder,
@@ -89,15 +126,33 @@ export default function EquipmentDetailsTable({
       .filter(Boolean)
   }, [visibleColumnIds, columnOrder])
 
+  const searched = useMemo(() => {
+    const needle = search.trim().toLowerCase()
+    if (!needle) return items
+    return items.filter((row) => (
+      [row.equipmentCode, row.equipmentName, row.plantName, row.departmentName]
+        .some((value) => String(value || '').toLowerCase().includes(needle))
+    ))
+  }, [items, search])
+
+  const statusCounts = useMemo(() => {
+    const withFailures = searched.filter((row) => Number(row.failures) > 0).length
+    return {
+      all: searched.length,
+      withFailures,
+      noFailures: searched.length - withFailures,
+    }
+  }, [searched])
+
   const filteredSorted = useMemo(() => {
-    let next = items
-    const activeFilters = Object.entries(columnFilters).filter(([, value]) => String(value || '').trim())
+    let next = searched
+    if (statusFilter === 'withFailures') next = next.filter((row) => Number(row.failures) > 0)
+    else if (statusFilter === 'noFailures') next = next.filter((row) => !(Number(row.failures) > 0))
+    const activeFilters = Object.entries(columnFilters).filter(([, value]) => isColumnFilterActive(value))
     if (activeFilters.length) {
-      next = next.filter((row) => activeFilters.every(([columnId, value]) => {
-        const needle = String(value).trim().toLowerCase()
-        const hay = String(cellValue(row, columnId) || '').toLowerCase()
-        return hay.includes(needle)
-      }))
+      next = next.filter((row) => activeFilters.every(([columnId, value]) => (
+        matchesColumnFilter(filterCell(row, columnId), value, filterKind(columnId))
+      )))
     }
     if (!sort?.id) return next
     const dir = sort.dir === 'desc' ? -1 : 1
@@ -110,15 +165,22 @@ export default function EquipmentDetailsTable({
       if (typeof a === 'number' && typeof b === 'number') return (a - b) * dir
       return String(a).localeCompare(String(b)) * dir
     })
-  }, [items, columnFilters, sort])
+  }, [searched, statusFilter, columnFilters, sort])
+
+  const pagination = useTablePagination(filteredSorted.length, {
+    resetKey: `${JSON.stringify(columnFilters)}|${sort?.id || ''}|${sort?.dir || ''}|${items.length}|${search}|${statusFilter}`,
+  })
+  const pageRows = pagination.paginate(filteredSorted)
 
   return (
     <div className="reliability-calculator__table-block">
-      <h2 className="reliability-calculator__section-title">
-        Individual Equipment Reliability Details
-      </h2>
-
       <ReliabilityTableToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search equipment...',
+          ariaLabel: 'Search equipment',
+        }}
         exportBusy={exportBusy}
         onExportExcel={onExportExcel}
         canManage={canManage}
@@ -139,6 +201,28 @@ export default function EquipmentDetailsTable({
         )}
       />
 
+      <ul className="status-count-bar reliability-calculator__status-bar" aria-label="Filter equipment by failures">
+        {STATUS_PILLS.map((pill) => {
+          const active = statusFilter === pill.id
+          return (
+            <li key={pill.id}>
+              <button
+                type="button"
+                className={`status-count-bar__item status-count-bar__item--button${active ? ' status-count-bar__item--active' : ''}${statusCounts[pill.id] === 0 && pill.id !== 'all' ? ' status-phase-bar__item--muted' : ''}`}
+                aria-pressed={active}
+                onClick={() => setStatusFilter(pill.id)}
+              >
+                {pill.color ? (
+                  <span className="status-count-bar__dot" style={{ background: pill.color }} aria-hidden="true" />
+                ) : null}
+                <span className="status-count-bar__label">{pill.label}</span>
+                <span className="status-count-bar__count">{statusCounts[pill.id]}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+
       {filteredSorted.length === 0 ? (
         <div className="company-empty">
           {items.length === 0 ? 'No equipment matches these filters.' : 'No rows match the column filters.'}
@@ -156,12 +240,12 @@ export default function EquipmentDetailsTable({
                       label={col.label}
                       sort={sort}
                       onSort={setSort}
+                      filterKind={filterKind(col.id)}
                       filterValue={columnFilters[col.id] || ''}
                       onFilter={(columnId, value) => {
                         setColumnFilters((prev) => {
                           const next = { ...prev }
-                          const trimmed = String(value || '').trim()
-                          if (!trimmed) delete next[columnId]
+                          if (!isColumnFilterActive(value)) delete next[columnId]
                           else next[columnId] = value
                           return next
                         })
@@ -171,7 +255,7 @@ export default function EquipmentDetailsTable({
                 </tr>
               </thead>
               <tbody>
-                {filteredSorted.map((row) => (
+                {pageRows.map((row) => (
                   <tr key={row.equipmentId || `${row.equipmentCode}-${row.equipmentName}`}>
                     {visibleColumns.map((col) => (
                       <td key={col.id}>{cellValue(row, col.id)}</td>
@@ -183,6 +267,16 @@ export default function EquipmentDetailsTable({
           </div>
         </div>
       )}
+      <TablePagination
+        page={pagination.page}
+        totalPages={pagination.totalPages}
+        pageSize={pagination.pageSize}
+        totalCount={filteredSorted.length}
+        rangeStart={pagination.rangeStart}
+        rangeEnd={pagination.rangeEnd}
+        onPageChange={pagination.onPageChange}
+        onPageSizeChange={pagination.onPageSizeChange}
+      />
       <p className="reliability-calculator__note">
         Equipment without failures: MTBF and estimated Reliability are N/A.
       </p>

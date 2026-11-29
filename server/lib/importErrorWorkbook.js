@@ -1,5 +1,6 @@
 import ExcelJS from 'exceljs'
 import { loadExcelWorkbook } from './excelTemplate.js'
+import { formatSheet } from '../shared/excelLayout.js'
 
 const TEMPLATE_SHEET = 'Template'
 export const IMPORT_ERROR_COLUMN = 'Import errors'
@@ -40,8 +41,6 @@ export async function buildFailedRowsWorkbook(sourceBuffer, errors) {
   outWb.creator = 'MMS Pro'
   const outSheet = outWb.addWorksheet(sourceSheet.name || TEMPLATE_SHEET)
   outSheet.addRow([...headers, IMPORT_ERROR_COLUMN])
-  outSheet.getRow(1).font = { bold: true }
-  outSheet.views = [{ state: 'frozen', ySplit: 1 }]
 
   const errorsByRow = new Map(errors.map((e) => [e.row, e.message]))
   const sortedRows = [...errorsByRow.keys()].sort((a, b) => a - b)
@@ -53,9 +52,11 @@ export async function buildFailedRowsWorkbook(sourceBuffer, errors) {
     outSheet.addRow(values)
   }
 
-  outSheet.columns = [...headers, IMPORT_ERROR_COLUMN].map((header) => ({
-    width: Math.max(16, Math.min(52, String(header).length + 8)),
-  }))
+  formatSheet(outSheet, {
+    kinds: { [IMPORT_ERROR_COLUMN]: 'long' },
+    minWidth: 16,
+    autoFilter: false,
+  })
 
   const buffer = await outWb.xlsx.writeBuffer()
   return Buffer.from(buffer)

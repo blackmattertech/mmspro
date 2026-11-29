@@ -3,23 +3,24 @@ import FilterableSelect from '../ui/FilterableSelect'
 import DateField from '../ui/DateField'
 import { useLocations } from '../../hooks/useLocations'
 import { useDepartments } from '../../hooks/useDepartments'
-import { useOrg } from '../../hooks/useOrg'
 import { useOrgEquipmentFields } from '../../hooks/useOrgEquipmentFields'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { downloadBlobFile } from '../../lib/api'
-import { getEquipmentList } from '../../lib/api-equipment'
+import { getEquipmentCatalog, getEquipmentList } from '../../lib/api-equipment'
 import { exportReliabilityExcel, getReliabilityReport } from '../../lib/api-reliability'
-import { orderedHierarchyFields } from '../../lib/assetHierarchy'
-import { defaultReliabilityDateRange } from './reliabilityFormat'
 import {
-  defaultNameFieldId,
-  readStoredNameFieldId,
-  writeStoredNameFieldId,
-} from './nameFieldMapping'
+  applyHierarchyFieldChange,
+  orderedHierarchyFields,
+  pickerOptionsForLevel,
+} from '../../lib/assetHierarchy'
+import { defaultReliabilityDateRange } from './reliabilityFormat'
 import PlantSummaryTable from './PlantSummaryTable'
 import EquipmentDetailsTable from './EquipmentDetailsTable'
 import CalculationsPanel from './CalculationsPanel'
 import ManualHoursModal from './ManualHoursModal'
+import PageBreadcrumbs from '../shared/PageBreadcrumbs'
+import '../company/CompanyShared.css'
+import '../workorders/WorkOrdersPage.css'
 import './ReliabilityCalculator.css'
 
 const SUB_TABS = [
@@ -39,7 +40,6 @@ export default function ReliabilityCalculator({
   canPickLocation = true,
 }) {
   const dates = useMemo(() => monthRange(), [])
-  const { org } = useOrg()
   const { locations } = useLocations()
   const { departments } = useDepartments()
   const fieldsState = useOrgEquipmentFields()
@@ -51,11 +51,11 @@ export default function ReliabilityCalculator({
   const [subTab, setSubTab] = useState('plant')
   const [locationId, setLocationId] = useState(scopedLocationId || '')
   const [departmentId, setDepartmentId] = useState(scopedDepartmentId || '')
-  const [equipmentId, setEquipmentId] = useState('')
+  const [assetPath, setAssetPath] = useState({})
+  const [catalogEquipment, setCatalogEquipment] = useState([])
   const [dateFrom, setDateFrom] = useState(dates.from)
   const [dateTo, setDateTo] = useState(dates.to)
   const [evaluationHours, setEvaluationHours] = useState('100')
-  const [nameFieldId, setNameFieldId] = useState('')
   const [equipmentOptions, setEquipmentOptions] = useState([])
   const [report, setReport] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -64,16 +64,7 @@ export default function ReliabilityCalculator({
   const [manualOpen, setManualOpen] = useState(false)
 
   const debouncedEvaluationHours = useDebouncedValue(evaluationHours, 400)
-
-  useEffect(() => {
-    const stored = readStoredNameFieldId(org?.id)
-    if (stored) {
-      setNameFieldId(stored)
-      return
-    }
-    const preferred = defaultNameFieldId(assetMasterFields) || 'asset_name'
-    setNameFieldId((current) => current || preferred)
-  }, [org?.id, assetMasterFields])
+  const hierarchyScopeReady = Boolean(locationId || departmentId)
 
   useEffect(() => {
     if (scopedLocationId) setLocationId(scopedLocationId)
@@ -122,30 +113,53 @@ export default function ReliabilityCalculator({
     return () => { cancelled = true }
   }, [locationId, departmentId, scopedLocationId, scopedDepartmentId])
 
-  const equipmentSelectOptions = useMemo(() => ([
-    { value: '', label: 'All Equipment' },
-    ...equipmentOptions.map((row) => ({
-      value: row.id,
-      label: row.code ? `${row.name} (${row.code})` : row.name,
-    })),
-  ]), [equipmentOptions])
+  useEffect(() => {
+    if (!hierarchyScopeReady) {
+      setCatalogEquipment([])
+      return undefined
+    }
+    let cancelled = false
+    getEquipmentCatalog({
+      locationId: locationId || scopedLocationId || undefined,
+      departmentId: departmentId || scopedDepartmentId || undefined,
+      limit: 2000,
+    })
+      .then((catalog) => {
+        if (cancelled) return
+        setCatalogEquipment(Array.isArray(catalog?.equipment) ? catalog.equipment : [])
+      })
+      .catch(() => {
+        if (!cancelled) setCatalogEquipment([])
+      })
+    return () => { cancelled = true }
+  }, [hierarchyScopeReady, locationId, departmentId, scopedLocationId, scopedDepartmentId])
+
+  const hierarchyLevels = useMemo(() => (
+    assetMasterFields.filter((field) => (
+      field.field_type !== 'image'
+      && field.field_type !== 'file'
+      && !/image/i.test(field.name || '')
+    ))
+  ), [assetMasterFields])
+
+  const hierarchyById = useMemo(
+    () => new Map(assetMasterFields.map((field) => [field.id, field])),
+    [assetMasterFields],
+  )
+
+  const selectedAssetPath = useMemo(() => {
+    const path = {}
+    for (const [fieldId, value] of Object.entries(assetPath || {})) {
+      const text = String(value ?? '').trim()
+      if (text) path[fieldId] = text
+    }
+    return path
+  }, [assetPath])
 
   const nonMeteredOptions = useMemo(
     () => equipmentOptions.filter((row) => row.reading_required !== true),
     [equipmentOptions],
   )
-
-  const nameFieldOptions = useMemo(() => {
-    const fromReport = Array.isArray(report?.nameFieldOptions) ? report.nameFieldOptions : []
-    const source = fromReport.length ? fromReport : assetMasterFields
-    return [
-      { value: 'asset_name', label: 'Asset register name' },
-      ...source.map((field) => ({
-        value: field.id,
-        label: field.name || field.label || field.id,
-      })),
-    ]
-  }, [report?.nameFieldOptions, assetMasterFields])
 
   const loadReport = useCallback(async () => {
     setError(null)
@@ -167,11 +181,10 @@ export default function ReliabilityCalculator({
       const data = await getReliabilityReport({
         locationId: locationId || undefined,
         departmentId: departmentId || undefined,
-        equipmentId: equipmentId || undefined,
+        assetPath: Object.keys(selectedAssetPath).length ? selectedAssetPath : undefined,
         dateFrom,
         dateTo,
         evaluationHours: evalHours,
-        nameFieldId: nameFieldId || undefined,
       })
       setReport(data)
     } catch (err) {
@@ -183,11 +196,10 @@ export default function ReliabilityCalculator({
   }, [
     locationId,
     departmentId,
-    equipmentId,
+    selectedAssetPath,
     dateFrom,
     dateTo,
     debouncedEvaluationHours,
-    nameFieldId,
   ])
 
   useEffect(() => {
@@ -205,11 +217,10 @@ export default function ReliabilityCalculator({
       const file = await exportReliabilityExcel({
         locationId: locationId || undefined,
         departmentId: departmentId || undefined,
-        equipmentId: equipmentId || undefined,
+        assetPath: Object.keys(selectedAssetPath).length ? selectedAssetPath : undefined,
         dateFrom,
         dateTo,
         evaluationHours: Number(evaluationHours) || 100,
-        nameFieldId: nameFieldId || undefined,
       })
       downloadBlobFile(file)
     } catch (err) {
@@ -217,7 +228,7 @@ export default function ReliabilityCalculator({
     } finally {
       setExporting(false)
     }
-  }, [locationId, departmentId, equipmentId, dateFrom, dateTo, evaluationHours, nameFieldId])
+  }, [locationId, departmentId, selectedAssetPath, dateFrom, dateTo, evaluationHours])
 
   const tableActions = {
     exportBusy: exporting || loading,
@@ -226,8 +237,49 @@ export default function ReliabilityCalculator({
     onAddManualHours: () => setManualOpen(true),
   }
 
+  const activeTabLabel = SUB_TABS.find((tab) => tab.id === subTab)?.label || ''
+  const tabCounts = {
+    equipment: Array.isArray(report?.equipmentRows) ? report.equipmentRows.length : null,
+  }
+
   return (
-    <div className="company-panel reliability-calculator">
+    <>
+      <header className="wo-page__top">
+        <div className="wo-page__intro">
+          <PageBreadcrumbs
+            items={[
+              { label: 'Reliability Analysis' },
+              { label: activeTabLabel },
+            ]}
+          />
+          <h1 className="wo-page__title">Reliability Analysis</h1>
+          <p className="wo-page__subtitle">
+            Track MTBF, MTTR, reliability and availability across plants and equipment
+          </p>
+        </div>
+      </header>
+
+      <div className="wo-page__toolbar">
+        <div className="wo-page__toolbar-row wo-page__toolbar-row--tabs">
+          <nav className="wo-page__tabs" aria-label="Reliability views">
+            {SUB_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`wo-page__tab${subTab === tab.id ? ' wo-page__tab--active' : ''}`}
+                aria-current={subTab === tab.id ? 'page' : undefined}
+                onClick={() => setSubTab(tab.id)}
+              >
+                <span className="wo-page__tab-label">{tab.label}</span>
+                {Number.isFinite(tabCounts[tab.id]) && (
+                  <span className="wo-page__tab-count">{tabCounts[tab.id]}</span>
+                )}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        <div className="wo-page__toolbar-row wo-page__toolbar-row--filters">
       <div className="reliability-calculator__filters-row" aria-label="Common report filters">
         <div className="company-form__field">
           <label className="company-form__label" htmlFor="reliability-plant">Plant</label>
@@ -236,7 +288,7 @@ export default function ReliabilityCalculator({
             value={locationId}
             onChange={(value) => {
               setLocationId(value)
-              setEquipmentId('')
+              setAssetPath({})
             }}
             options={locationOptions}
             getOptionValue={(opt) => opt.value}
@@ -253,7 +305,7 @@ export default function ReliabilityCalculator({
             value={departmentId}
             onChange={(value) => {
               setDepartmentId(value)
-              setEquipmentId('')
+              setAssetPath({})
             }}
             options={departmentOptions}
             getOptionValue={(opt) => opt.value}
@@ -263,18 +315,50 @@ export default function ReliabilityCalculator({
           />
         </div>
 
-        <div className="company-form__field">
-          <label className="company-form__label" htmlFor="reliability-equipment">Equipment</label>
-          <FilterableSelect
-            id="reliability-equipment"
-            value={equipmentId}
-            onChange={setEquipmentId}
-            options={equipmentSelectOptions}
-            getOptionValue={(opt) => opt.value}
-            getOptionLabel={(opt) => opt.label}
-            allowEmpty={false}
-          />
-        </div>
+        {hierarchyLevels.map((field) => {
+          const parent = field.depends_on_parent_id
+            ? hierarchyById.get(field.depends_on_parent_id)
+            : null
+          const parentChosen = parent
+            ? Boolean(String(assetPath[parent.id] ?? '').trim())
+            : hierarchyScopeReady
+          const options = parentChosen
+            ? pickerOptionsForLevel(
+              field,
+              catalogEquipment,
+              assetPath,
+              assetMasterFields,
+              { includeCurrent: false },
+            )
+            : []
+          const placeholder = parentChosen
+            ? `Select ${field.name}`
+            : `Select ${parent?.name || 'Department'}`
+          return (
+            <div className="company-form__field" key={field.id}>
+              <label className="company-form__label" htmlFor={`reliability-asset-${field.id}`}>
+                {field.name}
+              </label>
+              <FilterableSelect
+                id={`reliability-asset-${field.id}`}
+                value={assetPath[field.id] || ''}
+                onChange={(value) => {
+                  setAssetPath((current) => applyHierarchyFieldChange(
+                    field.id,
+                    value,
+                    current,
+                    assetMasterFields,
+                  ))
+                }}
+                options={options}
+                placeholder={placeholder}
+                emptyLabel={`All ${field.name}`}
+                allowEmpty={parentChosen}
+                disabled={!parentChosen}
+              />
+            </div>
+          )
+        })}
 
         <div className="company-form__field">
           <label className="company-form__label" htmlFor="reliability-from">From Date</label>
@@ -300,39 +384,12 @@ export default function ReliabilityCalculator({
           />
         </div>
 
-        <div className="company-form__field reliability-calculator__name-map">
-          <label className="company-form__label" htmlFor="reliability-name-field">
-            Equipment Name from
-          </label>
-          <FilterableSelect
-            id="reliability-name-field"
-            value={nameFieldId || 'asset_name'}
-            onChange={(value) => {
-              const next = value || 'asset_name'
-              setNameFieldId(next)
-              writeStoredNameFieldId(org?.id, next)
-            }}
-            options={nameFieldOptions}
-            getOptionValue={(opt) => opt.value}
-            getOptionLabel={(opt) => opt.label}
-            allowEmpty={false}
-          />
+      </div>
         </div>
       </div>
 
-      <nav className="company-tabs" aria-label="Reliability views">
-        {SUB_TABS.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={`company-tabs__btn${subTab === tab.id ? ' company-tabs__btn--active' : ''}`}
-            onClick={() => setSubTab(tab.id)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </nav>
-
+      <div className="wo-page__content">
+      <div className="company-panel reliability-calculator">
       {error ? <div className="company-error">{error}</div> : null}
       {loading && !report ? <div className="company-loading">Loading reliability report…</div> : null}
       {loading && report ? (
@@ -360,6 +417,9 @@ export default function ReliabilityCalculator({
         />
       )}
 
+      </div>
+      </div>
+
       {manualOpen && (
         <ManualHoursModal
           equipmentOptions={nonMeteredOptions}
@@ -371,6 +431,6 @@ export default function ReliabilityCalculator({
           }}
         />
       )}
-    </div>
+    </>
   )
 }

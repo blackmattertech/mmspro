@@ -150,12 +150,23 @@
 }
 
 .checklists-page__table {
-  max-width: 980px;
+  width: 100%;
+  max-width: 100%;
 }
 
 .checklists-page__table .company-table-scroll > .company-table {
-  min-width: 0;
   width: 100%;
+  min-width: 760px;
+}
+
+.checklists-page__table .company-table td:nth-child(3) {
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+
+.checklists-page__table .company-table td:last-child,
+.checklists-page__table .company-table th:last-child {
+  white-space: nowrap;
 }
 
 .checklists-settings-btn {

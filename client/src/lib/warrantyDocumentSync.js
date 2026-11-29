@@ -11,7 +11,9 @@ function itemKeepsALine(item) {
     || item?.model_part_no
     || item?.value
     || item?.remarks
-    || item?.purchase_date
+    || item?.serial_number
+    || item?.responsible_employee_id
+    || item?.equipment_id
     || item?.make
     || item?.po_number
     || item?.po_date

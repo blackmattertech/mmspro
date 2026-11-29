@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  clubSectionPages,
   layoutForSection,
   layoutForSections,
   manualWorkOrderPages,
@@ -64,6 +65,22 @@ test('layoutForSection remains a single-section helper', () => {
 
 test('manualWorkOrderSteps still returns one step per section', () => {
   assert.equal(manualWorkOrderSteps(layout).length, 6)
+})
+
+test('clubSectionPages groups steps as 1–3, 4–5, and 6–7', () => {
+  const steps = Array.from({ length: 8 }, (_, index) => ({
+    key: `s${index + 1}`,
+    sectionId: `section-${index + 1}`,
+    sectionIds: [`section-${index + 1}`],
+    label: `Section ${index + 1}`,
+  }))
+  const pages = clubSectionPages(steps)
+  assert.equal(pages.length, 4)
+  assert.deepEqual(pages[0].sectionIds, ['section-1', 'section-2', 'section-3'])
+  assert.equal(pages[0].label, 'Section 1 · Section 2 · Section 3')
+  assert.deepEqual(pages[1].sectionIds, ['section-4', 'section-5'])
+  assert.deepEqual(pages[2].sectionIds, ['section-6', 'section-7'])
+  assert.deepEqual(pages[3].sectionIds, ['section-8'])
 })
 
 test('prepareManualLayout binds unlabeled Order To / Order From fields', () => {

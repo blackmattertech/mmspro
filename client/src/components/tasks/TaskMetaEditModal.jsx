@@ -3,6 +3,7 @@ import { useBackdropClose } from '../../hooks/useBackdropClose'
 import PageBack from '../shared/PageBack'
 import TaskPriorityIcon, { PRIORITY_ICON_OPTIONS } from './TaskPriorityIcon'
 import SpellcheckInput from '../shared/SpellcheckInput'
+import FilterableSelect from '../ui/FilterableSelect'
 import '../company/CompanyShared.css'
 import './TaskMetaSettings.css'
 
@@ -170,15 +171,13 @@ export default function TaskMetaEditModal({
             <label className="company-form__field">
               <span className="company-form__label">Icon</span>
               <div className="task-meta-edit-modal__icon-row">
-                <select
-                  className="company-form__input"
+                <FilterableSelect
+                  className="company-form__input--select task-meta-edit-modal__icon-select"
                   value={form.icon || 'minus'}
-                  onChange={(e) => setField('icon', e.target.value)}
-                >
-                  {PRIORITY_ICON_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
+                  onChange={(next) => setField('icon', next)}
+                  options={PRIORITY_ICON_OPTIONS}
+                  allowEmpty={false}
+                />
                 <span className="task-meta-edit-modal__icon-preview" style={{ color: form.color || '#6B7280' }}>
                   <TaskPriorityIcon icon={form.icon} size={22} color={form.color || '#6B7280'} />
                 </span>

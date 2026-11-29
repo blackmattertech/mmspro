@@ -388,7 +388,7 @@ function warrantyBucket(row, now = new Date()) {
   const end = new Date(`${String(row.warranty_end).slice(0, 10)}T23:59:59`)
   if (Number.isNaN(end.getTime())) return 'out_of_warranty'
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  if (end < today) return 'expired'
+  if (end < today) return 'out_of_warranty'
   const soon = new Date(today)
   soon.setDate(soon.getDate() + 30)
   soon.setHours(23, 59, 59, 999)
@@ -425,7 +425,7 @@ async function countWarrantyStatusesLite(orgId) {
   const viaRpc = await countWarrantyStatusesViaRpc(orgId)
   if (viaRpc) return viaRpc
 
-  const totals = { in_warranty: 0, out_of_warranty: 0, expiring_soon: 0, expired: 0 }
+  const totals = { in_warranty: 0, out_of_warranty: 0, expiring_soon: 0 }
   const now = new Date()
   const pageSize = 1000
   let from = 0
@@ -451,12 +451,12 @@ async function countWarrantyStatusesLite(orgId) {
 function warrantyModule(normalized) {
   const counts = {
     in_warranty: Number(normalized?.in_warranty || normalized?.active) || 0,
-    out_of_warranty: Number(normalized?.out_of_warranty) || 0,
+    // Expired warranties are reported as Out of warranty.
+    out_of_warranty: (Number(normalized?.out_of_warranty) || 0) + (Number(normalized?.expired) || 0),
     expiring_soon: Number(normalized?.expiring_soon) || 0,
-    expired: Number(normalized?.expired) || 0,
   }
   const present = Object.fromEntries(Object.entries(counts).filter(([, value]) => value > 0))
-  const total = counts.in_warranty + counts.out_of_warranty + counts.expiring_soon + counts.expired
+  const total = counts.in_warranty + counts.out_of_warranty + counts.expiring_soon
   return {
     id: 'warranties',
     label: 'Warranty Manager',
@@ -467,13 +467,11 @@ function warrantyModule(normalized) {
       kpi('active', 'In Warranty', counts.in_warranty),
       kpi('out_of_warranty', 'Out of warranty', counts.out_of_warranty),
       kpi('expiring_soon', 'Soon to Expired', counts.expiring_soon),
-      kpi('expired', 'Expired', counts.expired),
     ],
     status_counts: statusMapToKpis(present, {
       in_warranty: 'In Warranty',
       out_of_warranty: 'Out of warranty',
       expiring_soon: 'Soon to Expired',
-      expired: 'Expired',
     }),
   }
 }

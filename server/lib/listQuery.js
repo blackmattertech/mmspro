@@ -1,5 +1,3 @@
-import { formatDisplayDateValue } from './displayDate.js'
-
 export function listEnvelope(items, extras = {}) {
   const { total, limit, offset, ...rest } = extras
   return {
@@ -105,22 +103,11 @@ export function restrictToIds(query, column, ids) {
   return query.in(column, list.length ? list : [NIL_ID])
 }
 
-export function csvEscape(value) {
-  const text = value == null ? '' : String(value)
-  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`
-  return text
-}
-
-export function sendCsv(res, filename, rows, columns) {
-  const header = columns.map((col) => csvEscape(col.label)).join(',')
-  const lines = (rows || []).map((row) => columns.map((col) => {
-    const value = typeof col.value === 'function' ? col.value(row) : row?.[col.id]
-    return csvEscape(formatDisplayDateValue(value, { utc: true }))
-  }).join(','))
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8')
-  res.setHeader('Content-Disposition', `attachment; filename="${filename}"`)
-  res.send(`\uFEFF${[header, ...lines].join('\n')}`)
-}
+/**
+ * List exports are formatted `.xlsx` workbooks (see excelExport.js). The query
+ * param stays `exportCsv` so existing clients keep working.
+ */
+export { sendExcel } from './excelExport.js'
 
 export function exportLimit(controls, { limit, offset, max = 5000 }) {
   if (controls?.exportCsv) return { limit: max, offset: 0 }

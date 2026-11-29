@@ -398,7 +398,7 @@ export default function EquipmentModal({
       if (empty) missing.push({ id: field.id, label: field.name })
     }
     if (missing.length) {
-      setError(showMissing(missing))
+      showMissing(missing)
       return
     }
     clearMandatoryHighlight()

@@ -109,6 +109,7 @@ const IMPORT_LOADERS = {
       failedFilename: 'warranties-import-failed-rows.xlsx',
       run: (orgId, buffer, ctx = {}) => bulkImportWarranties(orgId, buffer, {
         dryRun: Boolean(ctx.dryRun),
+        departmentId: ctx.departmentId || null,
       }),
     }
   },

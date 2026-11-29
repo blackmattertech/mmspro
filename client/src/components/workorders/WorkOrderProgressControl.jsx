@@ -3,7 +3,7 @@ import { updateWorkOrderLifecycle } from '../../lib/api-work-orders'
 import { useProfile } from '../../hooks/useProfile'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useOrgStatusOptions } from '../../hooks/useOrgStatusOptions'
-import { resolveProgressPercent } from '../../lib/statusProgress'
+import { isCompletedProgressStatus, resolveProgressPercent } from '../../lib/statusProgress'
 import {
   canEditWorkOrderStatusProgressRemarks,
   resolveFormActors,
@@ -30,11 +30,16 @@ export default function WorkOrderProgressControl({
   showLabel = false,
   /** When set, overrides the default assignee / Order-To head check. */
   editable,
+  /** Pending status selected in a companion status picker before saving. */
+  pendingStatus,
 }) {
   const { employee, profile } = useProfile()
   const { isOrgAdmin, canUpdate, session } = usePermissions()
   const { statuses } = useOrgStatusOptions('work_order', { includeInactive: true })
   const saved = resolveProgressPercent(detail, statuses)
+  const effectiveStatus = pendingStatus || detail?.status
+  const forcedComplete = isCompletedProgressStatus(effectiveStatus, statuses)
+  const displaySaved = forcedComplete ? 100 : saved
   const actors = useMemo(() => resolveFormActors({
     formId: 'work_orders.manual',
     isOrgAdmin,
@@ -48,6 +53,7 @@ export default function WorkOrderProgressControl({
       requested_by: detail?.requester_id,
       assigned_department_id: detail?.assigned_department_id,
       order_to_department_id: detail?.assigned_department_id,
+      order_from_department_id: detail?.work_request?.order_from_department_id || null,
       assignees: detail?.assignees || detail?.work_request?.assigned_technicians,
     },
   }), [
@@ -78,18 +84,19 @@ export default function WorkOrderProgressControl({
   if (!detail) return null
 
   if (!canAdjust) {
-    if (!isPanel && !showLabel) return <ProgressReadout percent={saved} />
+    if (!isPanel && !showLabel) return <ProgressReadout percent={displaySaved} />
     return (
       <div className={`wo-progress-editor${isPanel ? ' wo-progress-editor--panel' : ''}`}>
         {(showLabel || isPanel) && (
           <span className="wo-progress-editor__label">Progress %</span>
         )}
-        <ProgressReadout percent={saved} />
+        <ProgressReadout percent={displaySaved} />
       </div>
     )
   }
 
-  const dirty = value !== saved
+  const displayValue = forcedComplete ? 100 : value
+  const dirty = !forcedComplete && value !== saved
 
   const save = async () => {
     setSaving(true)
@@ -116,16 +123,16 @@ export default function WorkOrderProgressControl({
           min={0}
           max={100}
           step={1}
-          value={value}
-          style={{ '--pct': `${value}%` }}
+          value={displayValue}
+          style={{ '--pct': `${displayValue}%` }}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={value}
+          aria-valuenow={displayValue}
           aria-label="Work progress"
-          disabled={saving}
+          disabled={saving || forcedComplete}
           onChange={(event) => setValue(Number(event.target.value))}
         />
-        <span className="wo-progress__value">{value}%</span>
+        <span className="wo-progress__value">{displayValue}%</span>
         <button
           type="button"
           className="company-btn company-btn--primary company-btn--compact"
@@ -140,9 +147,9 @@ export default function WorkOrderProgressControl({
           <button
             key={preset}
             type="button"
-            className={`wo-progress-editor__preset${value === preset ? ' wo-progress-editor__preset--active' : ''}`}
-            disabled={saving}
-            aria-pressed={value === preset}
+            className={`wo-progress-editor__preset${displayValue === preset ? ' wo-progress-editor__preset--active' : ''}`}
+            disabled={saving || forcedComplete}
+            aria-pressed={displayValue === preset}
             onClick={() => setValue(preset)}
           >
             {preset}%

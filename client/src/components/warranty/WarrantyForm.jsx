@@ -1,6 +1,8 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import DateField from '../ui/DateField'
 import FilterableSelect from '../ui/FilterableSelect'
+import EmployeeSelect from '../company/EmployeeSelect'
 import VendorModal from '../vendors/VendorModal'
 import WarrantyDocumentsSection from './WarrantyDocumentsSection'
 import FormLabel from '../shared/FormLabel'
@@ -15,6 +17,7 @@ import OrderedFormLayout from '../forms/OrderedFormLayout'
 import { resolveFormActors } from '../../lib/formFillership'
 import { warrantyDocumentLabelText } from '../../config/warrantyDocuments'
 import { getEquipment } from '../../lib/api-equipment'
+import { getWarrantyResponsibleEmployees } from '../../lib/api-warranties'
 import { getFormLayout } from '../../lib/api-form-layouts'
 import {
   displayWarrantyLinkedSteps,
@@ -50,7 +53,10 @@ function emptyWarrantyItem() {
     model_part_no: '',
     value: '',
     remarks: '',
-    purchase_date: '',
+    serial_number: '',
+    responsible_employee_id: '',
+    responsible_employee_name: '',
+    responsible_employee: null,
     make: '',
     po_number: '',
     po_date: '',
@@ -115,7 +121,10 @@ function mapItemToForm(item = {}, headerFallback = {}) {
     model_part_no: item.model_part_no || '',
     value: item.value ?? '',
     remarks: item.remarks || '',
-    purchase_date: item.purchase_date || headerFallback.purchase_date || '',
+    serial_number: item.serial_number || '',
+    responsible_employee_id: item.responsible_employee_id || '',
+    responsible_employee_name: item.responsible_employee?.name || '',
+    responsible_employee: item.responsible_employee || null,
     make: item.make || headerFallback.make || '',
     po_number: item.po_number || headerFallback.po_number || '',
     po_date: item.po_date || headerFallback.po_date || '',
@@ -155,7 +164,6 @@ export function warrantyToForm(record, vendors = []) {
   if (!record) return { ...EMPTY_WARRANTY_FORM, items: [emptyWarrantyItem()] }
 
   const headerFallback = {
-    purchase_date: record.purchase_date || '',
     make: record.make || '',
     po_number: record.po_number || '',
     po_date: record.po_date || '',
@@ -335,15 +343,32 @@ export default function WarrantyForm({
   const [linkAssetFieldValues, setLinkAssetFieldValues] = useState({})
   const [linkAssetConfirming, setLinkAssetConfirming] = useState(false)
   const [linkAssetError, setLinkAssetError] = useState(null)
+  const [responsibleEmployees, setResponsibleEmployees] = useState([])
+  const [responsibleError, setResponsibleError] = useState(null)
   const { maxLength } = useTextFieldLimits()
   const { layout, catalogFields, isVisible, hasLayout } = useFormLayout('warranty.warranty')
   const { layout: equipmentLayout } = useFormLayout(linkAssetIndex != null ? 'equipment.create' : null)
   const { isOrgAdmin, session, canUpdate } = usePermissions()
   const { user } = useAuth()
+  // Everyone except admins can only link assets from their own department.
+  const lockedDepartmentId = !isOrgAdmin && session?.department_id ? session.department_id : ''
   const { departments: linkAssetDepartments, loading: linkAssetDepartmentsLoading } = useDepartments('', {
     limit: 200,
-    enabled: linkAssetIndex != null,
+    enabled: linkAssetIndex != null && !lockedDepartmentId,
   })
+  useEffect(() => {
+    if (!canSave) return undefined
+    let cancelled = false
+    getWarrantyResponsibleEmployees()
+      .then((rows) => {
+        if (!cancelled) setResponsibleEmployees(rows)
+      })
+      .catch((err) => {
+        if (!cancelled) setResponsibleError(err.message || 'Could not load people.')
+      })
+    return () => { cancelled = true }
+  }, [canSave])
+
   const formActors = useMemo(() => resolveFormActors({
     formId: 'warranty.warranty',
     isOrgAdmin,
@@ -419,7 +444,10 @@ export default function WarrantyForm({
     const items = values.items.map((row, i) => {
       if (i !== index) return row
       const next = { ...row, [key]: value }
-      if (key === 'warranty_start') {
+      if (key === 'invoice_date') {
+        // A start date before the new invoice date is no longer allowed.
+        if (value && next.warranty_start && next.warranty_start < value) next.warranty_start = ''
+      } else if (key === 'warranty_start') {
         if (value && next.warranty_period_months !== '') {
           next.warranty_end = addMonthsToWarrantyDate(value, next.warranty_period_months)
         } else if (value && next.warranty_end) {
@@ -446,8 +474,8 @@ export default function WarrantyForm({
     setLinkAssetDraftId(item?.equipment_id || '')
     setLinkAssetFieldValues({})
     setLinkAssetError(null)
-    let departmentId = session?.department_id || ''
-    if (item?.equipment_id) {
+    let departmentId = lockedDepartmentId || session?.department_id || ''
+    if (item?.equipment_id && !lockedDepartmentId) {
       try {
         const equipment = await getEquipment(item.equipment_id)
         if (equipment?.department_id) departmentId = equipment.department_id
@@ -510,6 +538,7 @@ export default function WarrantyForm({
     const copy = {
       ...emptyWarrantyItem(),
       ...source,
+      serial_number: '',
       documents: [],
       removedDocumentIds: [],
     }
@@ -543,7 +572,7 @@ export default function WarrantyForm({
   const remarksLimit = maxLength('remarks')
   const vendorDone = Boolean(String(values.vendor_id || values.vendor || '').trim())
   const purchaseDone = values.items.some((item) => (
-    item.po_number?.trim() || item.invoice_number?.trim() || item.purchase_date
+    item.po_number?.trim() || item.invoice_number?.trim() || item.invoice_date
   ))
   const productDone = values.items.some((item) => item.product_name?.trim())
   const warrantyDone = values.items.some((item) => item.warranty_start && item.warranty_end)
@@ -565,6 +594,19 @@ export default function WarrantyForm({
     },
   ].filter(Boolean)
   const currentStep = Math.max(0, steps.findIndex((step) => !step.done))
+
+  // Keep the saved person selectable even if they have since left the list (moved, inactive).
+  const responsibleChoicesFor = (item) => {
+    const choices = responsibleEmployees.slice()
+    const selectedId = item.responsible_employee_id
+    if (selectedId && !choices.some((row) => row.id === selectedId)) {
+      choices.push(item.responsible_employee?.id ? item.responsible_employee : {
+        id: selectedId,
+        name: item.responsible_employee_name || 'Selected person',
+      })
+    }
+    return choices
+  }
 
   const reminderOptionsFor = (item) => {
     const current = String(item.expiry_notification_days ?? '').trim()
@@ -631,8 +673,6 @@ export default function WarrantyForm({
                 onChange={(value) => setItemField(index, 'po_date', value)}
               />
             </label>
-          </div>
-          <div className="warranty-create__grid warranty-create__grid--3">
             <label className="company-form__field">
               <FieldLabel>Invoice Number</FieldLabel>
               <input
@@ -651,15 +691,6 @@ export default function WarrantyForm({
                 placeholder="Select date"
                 disabled={!canSave}
                 onChange={(value) => setItemField(index, 'invoice_date', value)}
-              />
-            </label>
-            <label className="company-form__field">
-              <FieldLabel>Date of purchase</FieldLabel>
-              <DateField
-                value={item.purchase_date}
-                placeholder="Select date"
-                disabled={!canSave}
-                onChange={(value) => setItemField(index, 'purchase_date', value)}
               />
             </label>
           </div>
@@ -698,7 +729,7 @@ export default function WarrantyForm({
               />
             </label>
           </div>
-          <div className="warranty-create__grid warranty-create__grid--3">
+          <div className="warranty-create__grid warranty-create__grid--2">
             <label className="company-form__field">
               <FormLabel fieldType="text" limit={masterFieldLimit('name')}>Make / Brand</FormLabel>
               <SpellcheckInput
@@ -718,6 +749,23 @@ export default function WarrantyForm({
                 placeholder="Model or part number"
                 disabled={!canSave}
                 onChange={(e) => setItemField(index, 'model_part_no', e.target.value)}
+                maxLength={masterFieldLimit('code')}
+              />
+            </label>
+            <label className="company-form__field">
+              <FormLabel fieldType="text" limit={masterFieldLimit('code')}>
+                Serial Number
+                <RequiredMark />
+              </FormLabel>
+              <input
+                type="text"
+                className="company-form__input"
+                value={item.serial_number}
+                placeholder="Serial number"
+                required
+                spellCheck={false}
+                disabled={!canSave}
+                onChange={(e) => setItemField(index, 'serial_number', e.target.value)}
                 maxLength={masterFieldLimit('code')}
               />
             </label>
@@ -799,7 +847,9 @@ export default function WarrantyForm({
               </div>
             ) : (
               <p className="warranty-create__linked-asset-hint">
-                Select a department, then link an asset from that department (Name + QR field).
+                {lockedDepartmentId
+                  ? 'Link an asset from your department (Name + QR field).'
+                  : 'Select a department, then link an asset from that department (Name + QR field).'}
               </p>
             )}
           </div>
@@ -812,9 +862,13 @@ export default function WarrantyForm({
               <DateField
                 value={item.warranty_start}
                 placeholder="Start date"
-                disabled={!canSave}
+                minDate={item.invoice_date}
+                disabled={!canSave || !item.invoice_date}
                 onChange={(value) => setItemField(index, 'warranty_start', value)}
               />
+              {item.invoice_date ? null : (
+                <p className="warranty-form__hint">Enter the invoice date first.</p>
+              )}
             </label>
             <label className="company-form__field">
               <FieldLabel required>Warranty End</FieldLabel>
@@ -839,6 +893,23 @@ export default function WarrantyForm({
                 />
                 <span className="warranty-create__period-suffix">months</span>
               </div>
+            </label>
+            <label className="company-form__field">
+              <FieldLabel required>Responsible Person</FieldLabel>
+              <EmployeeSelect
+                asField={false}
+                value={item.responsible_employee_id}
+                options={responsibleChoicesFor(item)}
+                placeholder="Select responsible person"
+                searchPlaceholder="Search by name, EMP ID, department, or role…"
+                disabled={!canSave}
+                onChange={(value) => setItemFields(index, {
+                  responsible_employee_id: value || '',
+                  responsible_employee_name: '',
+                  responsible_employee: null,
+                })}
+              />
+              {responsibleError ? <p className="warranty-form__hint">{responsibleError}</p> : null}
             </label>
             <label className="company-form__field">
               <FieldLabel>Reminder mode</FieldLabel>
@@ -938,7 +1009,7 @@ export default function WarrantyForm({
                 ) : null}
               </>
             ) : null}
-            <label className="company-form__field warranty-create__field--full">
+            <div className="company-form__field warranty-create__field--full">
               <FormLabel fieldType="textarea" limit={remarksLimit}>Remarks</FormLabel>
               <SpellcheckInput
                 richText
@@ -951,7 +1022,7 @@ export default function WarrantyForm({
                 onChange={(e) => setItemField(index, 'remarks', e.target.value)}
                 maxLength={remarksLimit}
               />
-            </label>
+            </div>
           </div>
         </SectionCard>
 
@@ -1154,7 +1225,7 @@ export default function WarrantyForm({
         onSave={handleVendorSave}
       />
     )}
-    {linkAssetIndex != null ? (
+    {linkAssetIndex != null ? createPortal(
       <div className="warranty-link-asset" role="dialog" aria-modal="true" aria-labelledby="warranty-link-asset-title">
         <button type="button" className="warranty-link-asset__backdrop" aria-label="Close" onClick={closeLinkAsset} />
         <div className="warranty-link-asset__panel">
@@ -1165,24 +1236,26 @@ export default function WarrantyForm({
             </button>
           </header>
           <div className="warranty-link-asset__body">
-            <label className="company-form__field warranty-link-asset__department">
-              <FieldLabel required>Department</FieldLabel>
-              <FilterableSelect
-                value={linkAssetDepartmentId}
-                options={linkAssetDepartments
-                  .filter((row) => row.is_active !== false)
-                  .map((row) => ({
-                    value: row.id,
-                    label: row.name || row.code || row.id,
-                  }))}
-                placeholder={linkAssetDepartmentsLoading ? 'Loading departments…' : 'Select department first'}
-                disabled={!canSave || linkAssetDepartmentsLoading || linkAssetConfirming}
-                onChange={handleLinkAssetDepartmentChange}
-              />
-            </label>
+            {lockedDepartmentId ? null : (
+              <label className="company-form__field warranty-link-asset__department">
+                <FieldLabel required>Department</FieldLabel>
+                <FilterableSelect
+                  value={linkAssetDepartmentId}
+                  options={linkAssetDepartments
+                    .filter((row) => row.is_active !== false)
+                    .map((row) => ({
+                      value: row.id,
+                      label: row.name || row.code || row.id,
+                    }))}
+                  placeholder={linkAssetDepartmentsLoading ? 'Loading departments…' : 'Select department first'}
+                  disabled={!canSave || linkAssetDepartmentsLoading || linkAssetConfirming}
+                  onChange={handleLinkAssetDepartmentChange}
+                />
+              </label>
+            )}
             <p className="warranty-create__linked-asset-hint">
               {linkAssetDepartmentId
-                ? 'Only assets in this department are listed. Confirm stores Name and the QR-mapped field.'
+                ? `Only assets in ${lockedDepartmentId ? 'your' : 'this'} department are listed. Confirm stores Name and the QR-mapped field.`
                 : 'Choose a department to load its assets.'}
             </p>
             {linkAssetError ? (
@@ -1216,7 +1289,8 @@ export default function WarrantyForm({
             </button>
           </footer>
         </div>
-      </div>
+      </div>,
+      document.body,
     ) : null}
     </>
   )

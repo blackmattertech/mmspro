@@ -15,6 +15,7 @@ import {
   formatTaskActivityValue,
 } from '../../lib/taskActivity'
 import EmployeeAvatar from '../company/EmployeeAvatar'
+import FilterableSelect from '../ui/FilterableSelect'
 import PersonChip from '../shared/PersonChip'
 import { formatPhoneDisplay } from '../shared/PhoneInput'
 import { CommentIcon, AttachmentIcon } from './TaskCardIcons'
@@ -566,16 +567,17 @@ export function TaskDetailContent({
       <aside className="task-detail-sidebar">
         <DetailCard title="Status">
           <label className="task-detail-status-field">
-            <select
-              className="company-form__input task-detail-status-select"
+            <FilterableSelect
+              className="company-form__input--select"
+              inputClassName="company-form__input task-detail-status-select"
               value={task.status_id}
               disabled={saving}
-              onChange={(e) => onStatusChange?.(e.target.value)}
-            >
-              {statuses.map((status) => (
-                <option key={status.id} value={status.id}>{status.name}</option>
-              ))}
-            </select>
+              onChange={(next) => onStatusChange?.(next)}
+              options={statuses}
+              getOptionValue={(status) => status.id}
+              getOptionLabel={(status) => status.name}
+              allowEmpty={false}
+            />
           </label>
           <div className="task-detail-side-stats">
             <span className="task-detail-side-stats__item">

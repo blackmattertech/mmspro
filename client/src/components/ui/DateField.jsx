@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { formatDisplayDate } from '../../lib/displayDate'
-import { formatLocalDateTimeValue } from '../../lib/dateConstraints'
+import { formatLocalDateTimeValue, isBeforeMinDate } from '../../lib/dateConstraints'
 import './DateField.css'
 
 const TimeField = lazy(() => import('./TimeField'))
@@ -96,6 +96,8 @@ export default function DateField({
   withTime = false,
   /** When true, days after today cannot be selected; times on today clamp to now. */
   disableFuture = false,
+  /** `YYYY-MM-DD`: earlier days are shown disabled and cannot be selected. */
+  minDate = '',
   className = 'company-form__input',
   placeholder,
 }) {
@@ -110,6 +112,13 @@ export default function DateField({
   const canGoNextMonth = !disableFuture || (
     viewYear < now.getFullYear()
     || (viewYear === now.getFullYear() && viewMonth < now.getMonth())
+  )
+  const minMonth = String(minDate || '').slice(0, 7)
+  const canGoPrevMonth = !minMonth || `${viewYear}-${pad(viewMonth + 1)}` > minMonth
+
+  const isDayBlocked = (cell) => (
+    (disableFuture && isDayAfterToday(cell, new Date()))
+    || isBeforeMinDate(toDateValue(cell.y, cell.m, cell.d), minDate)
   )
 
   const updatePosition = () => {
@@ -178,7 +187,7 @@ export default function DateField({
   }
 
   const emit = (y, m, d, time) => {
-    if (disableFuture && isDayAfterToday({ y, m, d }, new Date())) return
+    if (isDayBlocked({ y, m, d })) return
 
     if (withTime) {
       let nextTime = time || '00:00'
@@ -198,7 +207,7 @@ export default function DateField({
   }
 
   const selectDay = (cell) => {
-    if (disableFuture && isDayAfterToday(cell, new Date())) return
+    if (isDayBlocked(cell)) return
     let nextTime = parsed?.time
     if (withTime && disableFuture) {
       const current = new Date()
@@ -219,6 +228,7 @@ export default function DateField({
 
   const selectToday = () => {
     const t = new Date()
+    if (isDayBlocked({ y: t.getFullYear(), m: t.getMonth(), d: t.getDate() })) return
     const time = withTime ? `${pad(t.getHours())}:${pad(t.getMinutes())}` : undefined
     emit(t.getFullYear(), t.getMonth(), t.getDate(), time)
     setViewYear(t.getFullYear())
@@ -233,6 +243,7 @@ export default function DateField({
 
   const moveMonth = (delta) => {
     if (delta > 0 && !canGoNextMonth) return
+    if (delta < 0 && !canGoPrevMonth) return
     const next = new Date(viewYear, viewMonth + delta, 1)
     setViewYear(next.getFullYear())
     setViewMonth(next.getMonth())
@@ -264,7 +275,13 @@ export default function DateField({
             {MONTH_LABELS[viewMonth]} {viewYear}
           </span>
           <div className="date-field__nav">
-            <button type="button" className="date-field__nav-btn" onClick={() => moveMonth(-1)} aria-label="Previous month">
+            <button
+              type="button"
+              className="date-field__nav-btn"
+              onClick={() => moveMonth(-1)}
+              aria-label="Previous month"
+              disabled={!canGoPrevMonth}
+            >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
                 <path d="M9 2.5L4.5 7L9 11.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -291,7 +308,7 @@ export default function DateField({
 
         <div className="date-field__grid">
           {cells.map((cell) => {
-            const dayDisabled = disableFuture && isDayAfterToday(cell, now)
+            const dayDisabled = isDayBlocked(cell)
             return (
               <button
                 key={`${cell.y}-${cell.m}-${cell.d}`}

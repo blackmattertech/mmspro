@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { TableColumnHead } from '../shared/ListTableChrome'
 import '../shared/ListTableChrome.css'
+import { isColumnFilterActive, matchesColumnFilter } from '../../lib/columnFilter'
 import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
 import {
   formatHoursCell,
@@ -15,24 +16,32 @@ const PLANT_SUMMARY_COLUMNS = [
   { id: 'result', label: 'Result', defaultVisible: true },
 ]
 
+function filterKind(columnId) {
+  return columnId === 'result' ? 'number' : 'text'
+}
+
+function filterCell(row, columnId) {
+  return columnId === 'result' ? row.raw : row[columnId]
+}
+
 function buildRows(plantSummary, evaluationHours) {
   if (!plantSummary) return []
   const t = evaluationHours ?? plantSummary.evaluationHours ?? 100
   return [
-    { parameter: 'Equipment Included', result: formatNumberCell(plantSummary.equipmentIncluded) },
-    { parameter: 'Total Running Hours', result: formatHoursCell(plantSummary.totalRunningHours) },
-    { parameter: 'Breakdown Events', result: formatNumberCell(plantSummary.breakdownEvents) },
-    { parameter: 'Completed Repairs', result: formatNumberCell(plantSummary.completedRepairs) },
-    { parameter: 'Calendar Breakdown Hours', result: formatHoursCell(plantSummary.calendarBreakdownHours) },
-    { parameter: 'Operational Breakdown Hours', result: formatHoursCell(plantSummary.operationalBreakdownHours) },
-    { parameter: 'Verified Active Repair Hours', result: formatHoursCell(plantSummary.verifiedActiveRepairHours) },
-    { parameter: 'Other Elapsed Hours', result: formatHoursCell(plantSummary.otherElapsedHours) },
-    { parameter: 'Overall Plant Equipment MTBF', result: formatHoursCell(plantSummary.mtbf) },
-    { parameter: 'Overall Plant Equipment MTTR', result: formatHoursCell(plantSummary.mttr) },
-    { parameter: 'Overall Plant Equipment Failure Rate', result: formatRateCell(plantSummary.failureRate) },
-    { parameter: `Overall Plant Equipment Reliability (${t} h)`, result: formatPctCell(plantSummary.reliabilityPct) },
-    { parameter: 'Overall Inherent Availability', result: formatPctCell(plantSummary.inherentAvailabilityPct) },
-    { parameter: 'Overall Operational Availability', result: formatPctCell(plantSummary.operationalAvailabilityPct) },
+    { parameter: 'Equipment Included', result: formatNumberCell(plantSummary.equipmentIncluded), raw: plantSummary.equipmentIncluded },
+    { parameter: 'Total Running Hours', result: formatHoursCell(plantSummary.totalRunningHours), raw: plantSummary.totalRunningHours },
+    { parameter: 'Breakdown Events', result: formatNumberCell(plantSummary.breakdownEvents), raw: plantSummary.breakdownEvents },
+    { parameter: 'Completed Repairs', result: formatNumberCell(plantSummary.completedRepairs), raw: plantSummary.completedRepairs },
+    { parameter: 'Calendar Breakdown Hours', result: formatHoursCell(plantSummary.calendarBreakdownHours), raw: plantSummary.calendarBreakdownHours },
+    { parameter: 'Operational Breakdown Hours', result: formatHoursCell(plantSummary.operationalBreakdownHours), raw: plantSummary.operationalBreakdownHours },
+    { parameter: 'Verified Active Repair Hours', result: formatHoursCell(plantSummary.verifiedActiveRepairHours), raw: plantSummary.verifiedActiveRepairHours },
+    { parameter: 'Other Elapsed Hours', result: formatHoursCell(plantSummary.otherElapsedHours), raw: plantSummary.otherElapsedHours },
+    { parameter: 'Overall Plant Equipment MTBF', result: formatHoursCell(plantSummary.mtbf), raw: plantSummary.mtbf },
+    { parameter: 'Overall Plant Equipment MTTR', result: formatHoursCell(plantSummary.mttr), raw: plantSummary.mttr },
+    { parameter: 'Overall Plant Equipment Failure Rate', result: formatRateCell(plantSummary.failureRate), raw: plantSummary.failureRate },
+    { parameter: `Overall Plant Equipment Reliability (${t} h)`, result: formatPctCell(plantSummary.reliabilityPct), raw: plantSummary.reliabilityPct },
+    { parameter: 'Overall Inherent Availability', result: formatPctCell(plantSummary.inherentAvailabilityPct), raw: plantSummary.inherentAvailabilityPct },
+    { parameter: 'Overall Operational Availability', result: formatPctCell(plantSummary.operationalAvailabilityPct), raw: plantSummary.operationalAvailabilityPct },
   ]
 }
 
@@ -72,17 +81,23 @@ export default function PlantSummaryTable({
 
   const filteredSorted = useMemo(() => {
     let next = items
-    const activeFilters = Object.entries(columnFilters).filter(([, value]) => String(value || '').trim())
+    const activeFilters = Object.entries(columnFilters).filter(([, value]) => isColumnFilterActive(value))
     if (activeFilters.length) {
-      next = next.filter((row) => activeFilters.every(([columnId, value]) => {
-        const needle = String(value).trim().toLowerCase()
-        const hay = String(row[columnId] || '').toLowerCase()
-        return hay.includes(needle)
-      }))
+      next = next.filter((row) => activeFilters.every(([columnId, value]) => (
+        matchesColumnFilter(filterCell(row, columnId), value, filterKind(columnId))
+      )))
     }
     if (!sort?.id) return next
     const dir = sort.dir === 'desc' ? -1 : 1
     return [...next].sort((left, right) => {
+      if (sort.id === 'result') {
+        const a = Number.isFinite(Number(left.raw)) && left.raw != null ? Number(left.raw) : null
+        const b = Number.isFinite(Number(right.raw)) && right.raw != null ? Number(right.raw) : null
+        if (a == null && b == null) return 0
+        if (a == null) return 1
+        if (b == null) return -1
+        return (a - b) * dir
+      }
       const a = String(left[sort.id] || '').toLowerCase()
       const b = String(right[sort.id] || '').toLowerCase()
       return a.localeCompare(b) * dir
@@ -95,10 +110,6 @@ export default function PlantSummaryTable({
 
   return (
     <div className="reliability-calculator__table-block">
-      <h2 className="reliability-calculator__section-title">
-        Overall Plant Equipment Reliability (Plant Summary)
-      </h2>
-
       <ReliabilityTableToolbar
         exportBusy={exportBusy}
         onExportExcel={onExportExcel}
@@ -135,12 +146,12 @@ export default function PlantSummaryTable({
                       label={col.label}
                       sort={sort}
                       onSort={setSort}
+                      filterKind={filterKind(col.id)}
                       filterValue={columnFilters[col.id] || ''}
                       onFilter={(columnId, value) => {
                         setColumnFilters((prev) => {
                           const next = { ...prev }
-                          const trimmed = String(value || '').trim()
-                          if (!trimmed) delete next[columnId]
+                          if (!isColumnFilterActive(value)) delete next[columnId]
                           else next[columnId] = value
                           return next
                         })

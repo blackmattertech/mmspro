@@ -146,6 +146,8 @@
 --   137-scwo-prefix-scheduled-work-orders.sql    → 137-scwo-prefix-scheduled-work-orders — SCWO prefix for PM scheduled WOs
 --   138-warranty-item-equipment.sql              → 138-warranty-item-equipment — Linked asset + reminder schedule on warranty items
 --   139-warranty-reminder-custom.sql             → 139-warranty-reminder-custom — Custom warranty reminder cadence
+--   141-warranty-rules.sql                    → 141-warranty-rules — Product serial, responsible person, merged Out of warranty
+--   142-wo-tab-counts-and-order-to-flow.sql   → 142-wo-tab-counts-and-order-to-flow — Order To / Org Admin visibility, active Unassigned scope, and SQL status-count RPCs
 
 --
 -- OTHER:

@@ -56,7 +56,7 @@ const PLAN_SELECT = `
   areas(id, name),
   equipment(id, name, code),
   pm_activity_types(id, name),
-  checklist_templates(id, name, version),
+  checklist_templates(id, name),
   contractor:vendors!contractor_vendor_id(id, name)
 `
 

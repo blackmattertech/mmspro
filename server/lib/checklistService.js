@@ -138,17 +138,17 @@ export function normalizeChecklistModule(value, fallback = 'pm_plan') {
 }
 
 const TEMPLATE_SELECT = `
-  id, org_id, name, description, version, is_active, module_key, form_ids,
+  id, org_id, name, description, is_active, module_key, form_ids,
   created_by, updated_by, created_at, updated_at
 `
 
 const TEMPLATE_SELECT_NO_FORMS = `
-  id, org_id, name, description, version, is_active, module_key,
+  id, org_id, name, description, is_active, module_key,
   created_by, updated_by, created_at, updated_at
 `
 
 const TEMPLATE_SELECT_LEGACY = `
-  id, org_id, name, description, version, is_active,
+  id, org_id, name, description, is_active,
   created_by, updated_by, created_at, updated_at
 `
 
@@ -185,10 +185,10 @@ function normalizeOptions(raw) {
   return raw.map((item) => String(item ?? '').trim()).filter(Boolean)
 }
 
-export async function bumpChecklistVersion(orgId, templateId, profileId) {
+export async function touchChecklistTemplate(orgId, templateId, profileId) {
   const { data: row, error } = await supabaseAdmin
     .from('checklist_templates')
-    .select('version')
+    .select('id')
     .eq('org_id', orgId)
     .eq('id', templateId)
     .maybeSingle()
@@ -198,7 +198,6 @@ export async function bumpChecklistVersion(orgId, templateId, profileId) {
   const { error: updateError } = await supabaseAdmin
     .from('checklist_templates')
     .update({
-      version: (row.version || 1) + 1,
       updated_by: profileId || null,
       updated_at: new Date().toISOString(),
     })
@@ -429,7 +428,6 @@ export async function createChecklistTemplate(orgId, profileId, body = {}) {
     is_active: body.is_active !== false,
     module_key: moduleKeyForFormIds(formIds, normalizeChecklistModule(body.module_key)),
     form_ids: formIds,
-    version: 1,
     created_by: profileId || null,
     updated_by: profileId || null,
   }
@@ -578,7 +576,7 @@ export async function createChecklistSection(orgId, profileId, templateId, body 
     .single()
 
   if (error) throw error
-  await bumpChecklistVersion(orgId, templateId, profileId)
+  await touchChecklistTemplate(orgId, templateId, profileId)
   return { ...data, fields: [], field_count: 0 }
 }
 
@@ -611,7 +609,7 @@ export async function updateChecklistSection(orgId, profileId, templateId, secti
     .single()
 
   if (error) throw error
-  await bumpChecklistVersion(orgId, templateId, profileId)
+  await touchChecklistTemplate(orgId, templateId, profileId)
   return data
 }
 
@@ -624,7 +622,7 @@ export async function deleteChecklistSection(orgId, profileId, templateId, secti
     .eq('id', sectionId)
 
   if (error) throw error
-  await bumpChecklistVersion(orgId, templateId, profileId)
+  await touchChecklistTemplate(orgId, templateId, profileId)
 }
 
 export async function reorderChecklistSections(orgId, profileId, templateId, sectionIds = []) {
@@ -645,7 +643,7 @@ export async function reorderChecklistSections(orgId, profileId, templateId, sec
   const failed = results.find((row) => row.error)
   if (failed?.error) throw failed.error
 
-  await bumpChecklistVersion(orgId, templateId, profileId)
+  await touchChecklistTemplate(orgId, templateId, profileId)
   return getChecklistTemplate(orgId, templateId)
 }
 
@@ -715,7 +713,7 @@ export async function createChecklistField(orgId, profileId, templateId, body = 
     .single()
 
   if (error) throw error
-  await bumpChecklistVersion(orgId, templateId, profileId)
+  await touchChecklistTemplate(orgId, templateId, profileId)
   return data
 }
 
@@ -749,7 +747,7 @@ export async function updateChecklistField(orgId, profileId, templateId, fieldId
     .single()
 
   if (error) throw error
-  await bumpChecklistVersion(orgId, templateId, profileId)
+  await touchChecklistTemplate(orgId, templateId, profileId)
   return data
 }
 
@@ -762,7 +760,7 @@ export async function deleteChecklistField(orgId, profileId, templateId, fieldId
     .eq('id', fieldId)
 
   if (error) throw error
-  await bumpChecklistVersion(orgId, templateId, profileId)
+  await touchChecklistTemplate(orgId, templateId, profileId)
 }
 
 export async function reorderChecklistFields(orgId, profileId, templateId, fieldIds = []) {
@@ -783,7 +781,7 @@ export async function reorderChecklistFields(orgId, profileId, templateId, field
   const failed = results.find((row) => row.error)
   if (failed?.error) throw failed.error
 
-  await bumpChecklistVersion(orgId, templateId, profileId)
+  await touchChecklistTemplate(orgId, templateId, profileId)
   return getChecklistTemplate(orgId, templateId)
 }
 
@@ -794,7 +792,6 @@ export async function snapshotChecklistTemplate(orgId, templateId) {
     return {
       template_id: template.id,
       name: template.name,
-      version: template.version,
       sections: (template.sections || []).map((section) => ({
         id: section.id,
         name: section.name,

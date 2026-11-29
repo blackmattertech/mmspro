@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react'
 import { companyFetch } from '../../lib/api'
 import { usePermissions } from '../../hooks/usePermissions'
 import CompanyResetDataPanel from '../../components/company/CompanyResetDataPanel'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import '../../components/company/CompanyShared.css'
 
 const LEAD_PRESETS = [7, 10, 15, 30]
+const LEAD_PRESET_OPTIONS = [
+  ...LEAD_PRESETS.map((days) => ({ value: String(days), label: `${days} days` })),
+  { value: 'custom', label: 'Custom' },
+]
 
 export default function OrgSettings() {
   const { canUpdate, isOrgAdmin } = usePermissions()
@@ -81,17 +86,14 @@ export default function OrgSettings() {
         <form className="company-panel" onSubmit={save}>
           <label className="company-form__field">
             <span className="company-form__label">Warranty expiry lead</span>
-            <select
-              className="company-form__input"
+            <FilterableSelect
+              className="company-form__input--select"
               value={leadPreset}
-              onChange={(event) => setLeadPreset(event.target.value)}
+              onChange={setLeadPreset}
+              options={LEAD_PRESET_OPTIONS}
               disabled={!canEdit}
-            >
-              {LEAD_PRESETS.map((days) => (
-                <option key={days} value={String(days)}>{days} days</option>
-              ))}
-              <option value="custom">Custom</option>
-            </select>
+              allowEmpty={false}
+            />
           </label>
           {leadPreset === 'custom' && (
             <label className="company-form__field">

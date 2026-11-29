@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
   NESTED_CLONE_KINDS,
   assertNestedCloneChanged,
@@ -10,7 +13,20 @@ import {
   slugifyCloneKey,
   toNestedCloneComparable,
 } from './nestedClone.js'
-import { slugifyStatusKey } from '../server/lib/orgStatusDefaults.js'
+
+/**
+ * This file is copied into server/shared. `../server/lib` is correct from the
+ * repo shared folder; `../lib` is correct after that copy.
+ */
+function orgStatusDefaultsUrl() {
+  const here = dirname(fileURLToPath(import.meta.url))
+  const path = [
+    join(here, '../server/lib/orgStatusDefaults.js'),
+    join(here, '../lib/orgStatusDefaults.js'),
+  ].find((candidate) => existsSync(candidate))
+  if (!path) throw new Error('orgStatusDefaults.js is not reachable from this test')
+  return pathToFileURL(path).href
+}
 
 test('every kind has a comparable shape and a draft', () => {
   for (const kind of NESTED_CLONE_KINDS) {
@@ -19,8 +35,9 @@ test('every kind has a comparable shape and a draft', () => {
   }
 })
 
-test('slugifyCloneKey matches the server status key slug', () => {
-  for (const name of ['In Progress', '  Waiting parts!! ', 'A/B-C', '', 'x'.repeat(120)]) {
+test('slugifyCloneKey matches the server status key slug', async () => {
+  const { slugifyStatusKey } = await import(orgStatusDefaultsUrl())
+  for (const name of ['In Progress', '  Waiting parts!! ', 'A/B-C', '', '   !!!   ', 'x'.repeat(120)]) {
     assert.equal(slugifyCloneKey(name), slugifyStatusKey(name))
   }
 })

@@ -122,3 +122,46 @@ test('orderToTabOrFilter builds dept and location-head clauses', () => {
   assert.match(filter, /assigned_department_id\.eq\.dept-to/)
   assert.match(filter, /assigned_location_id\.eq\.loc-1/)
 })
+
+test('Unassigned tab excludes draft and terminal statuses (completed, verified, closed)', () => {
+  assert.equal(
+    appearsOnUnassignedTab(orderToEmployee, { ...wrWo, status: 'assigned' }, { assigneeCount: 0 }),
+    true,
+  )
+  assert.equal(
+    appearsOnUnassignedTab(orderToEmployee, { ...wrWo, status: 'waiting_material' }, { assigneeCount: 0 }),
+    true,
+  )
+  for (const terminal of ['draft', 'completed', 'verified', 'closed']) {
+    assert.equal(
+      appearsOnUnassignedTab(orderToEmployee, { ...wrWo, status: terminal }, { assigneeCount: 0 }),
+      false,
+      `Expected status "${terminal}" to be excluded from Unassigned`,
+    )
+  }
+  // Completed/verified still appear on All Workorders (only draft is excluded)
+  assert.equal(appearsOnAllWorkOrdersTab(orderToEmployee, { ...wrWo, status: 'completed' }), true)
+  assert.equal(appearsOnAllWorkOrdersTab(orderToEmployee, { ...wrWo, status: 'verified' }), true)
+  assert.equal(appearsOnAllWorkOrdersTab(orderToEmployee, { ...wrWo, status: 'draft' }), false)
+})
+
+test('Org Admin sees Order To work orders on All and Unassigned even without an employee row', () => {
+  assert.equal(appearsOnAllWorkOrdersTab(null, { ...wrWo, status: 'assigned' }, { isOrgAdmin: true }), true)
+  assert.equal(
+    appearsOnUnassignedTab(null, { ...wrWo, status: 'assigned' }, { isOrgAdmin: true, assigneeCount: 0 }),
+    true,
+  )
+  assert.equal(
+    appearsOnUnassignedTab(null, { ...wrWo, status: 'assigned' }, { isOrgAdmin: true, assigneeCount: 1 }),
+    false,
+  )
+  assert.equal(
+    appearsOnUnassignedTab(null, { ...wrWo, status: 'completed' }, { isOrgAdmin: true, assigneeCount: 0 }),
+    false,
+  )
+  // Scheduled PM still never appears on All even for Org Admin
+  assert.equal(
+    appearsOnAllWorkOrdersTab(null, { ...wrWo, source_type: 'preventive_maintenance' }, { isOrgAdmin: true }),
+    false,
+  )
+})

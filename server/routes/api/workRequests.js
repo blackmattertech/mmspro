@@ -23,6 +23,7 @@ import {
   saveWorkRequestChecklist,
   submitWorkRequestDraft,
   updateWorkRequestDraft,
+  getWorkRequestEditAccess,
   listEquipmentForDepartment,
   listEquipmentCatalogForDepartment,
   getEmployeeByProfile,
@@ -31,7 +32,7 @@ import { canViewAssociatedWorkRecord, getScopedLocationId } from '../../lib/orgP
 import { buildWorkRequestsTemplate } from '../../lib/workRequestBulkService.js'
 import { bufferFromBase64Upload, excelFilePayload } from '../../lib/excelTemplate.js'
 import { enqueueOrRunBulkImport, sendBulkImportResponse, wantsSyncImport } from '../../lib/bulkImportEnqueue.js'
-import { parseListControls, sendCsv } from '../../lib/listQuery.js'
+import { parseListControls, sendExcel } from '../../lib/listQuery.js'
 import { withCatalogColumns } from '../../lib/csvExportColumns.js'
 
 const router = Router()
@@ -205,7 +206,7 @@ const WR_CSV_COLUMNS = [
   { id: 'order_from', label: 'From', value: (row) => row.order_from?.name || '' },
   { id: 'order_to', label: 'To', value: (row) => row.order_to?.name || '' },
   { id: 'problem', label: 'Short description', value: (row) => row.short_description || '' },
-  { id: 'problem_description', label: 'Problem description', value: (row) => row.problem_description || '' },
+  { id: 'problem_description', label: 'Problem description', kind: 'long', value: (row) => row.problem_description || '' },
   { id: 'priority', label: 'Priority', value: (row) => row.priority || '' },
   { id: 'status', label: 'Status', value: (row) => workRequestStatusDisplay(row).label },
   { id: 'execution_status', label: 'Work order status', value: (row) => {
@@ -215,7 +216,7 @@ const WR_CSV_COLUMNS = [
   { id: 'job_nature', label: 'Job nature', value: (row) => row.job_nature || '' },
   { id: 'requester', label: 'Requested by', value: (row) => row.requester?.full_name || row.requester?.name || row.requester?.email || '' },
   { id: 'equipment', label: 'Asset', value: (row) => row.equipment?.name || row.equipment?.code || '' },
-  { id: 'remarks', label: 'Remarks', value: (row) => row.remarks || '' },
+  { id: 'remarks', label: 'Remarks', kind: 'long', value: (row) => row.remarks || '' },
   { id: 'assigned', label: 'Assigned technicians', value: (row) => (row.assigned_technicians || []).map((tech) => tech.name).join(', ') },
   { id: 'work_order', label: 'Work order', value: (row) => row.linked_work_order?.wo_number || '' },
   { id: 'request_date', label: 'Requested', value: (row) => row.request_date || '' },
@@ -285,7 +286,7 @@ router.get('/', async (req, res, next) => {
       sortDir,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'work-requests.csv', rows.items || [], await withCatalogColumns(orgId, WR_CSV_COLUMNS))
+      await sendExcel(res, 'work-requests.xlsx', rows.items || [], await withCatalogColumns(orgId, WR_CSV_COLUMNS))
       return
     }
     res.json(rows)
@@ -332,8 +333,15 @@ router.get('/:id', requireWorkRecordView, async (req, res) => {
       row.requested_by === req.userProfile.id
       || Boolean(req.orgPermissions?.is_org_admin)
     )
+    const editAccess = canEditDraft
+      ? { allowed: false, mode: 'draft' }
+      : await getWorkRequestEditAccess(req.userProfile.org_id, row, {
+        profileId: req.userProfile.id,
+        isOrgAdmin: Boolean(req.orgPermissions?.is_org_admin),
+      })
     res.json({
       ...row,
+      can_edit_request: editAccess.allowed && editAccess.mode === 'submitted',
       can_reply: row.status === 'need_info' && (
         row.requested_by === req.userProfile.id
         || Boolean(req.orgPermissions?.is_org_admin)

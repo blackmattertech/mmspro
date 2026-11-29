@@ -58,12 +58,23 @@ export function resolveAssignmentActionFlags({
   session = null,
   isLocationHead = false,
 } = {}) {
-  if (!detail || !employee) {
+  if (!detail) {
     return {
       can_reassign_as_location_head: false,
       can_assign_department_technicians: false,
       can_claim_self: false,
       employee_id: employee?.id || null,
+    }
+  }
+
+  if (!employee) {
+    return {
+      can_reassign_as_location_head: false,
+      can_assign_department_technicians: Boolean(
+        session?.is_org_admin && detail.assigned_department_id,
+      ),
+      can_claim_self: false,
+      employee_id: null,
     }
   }
 

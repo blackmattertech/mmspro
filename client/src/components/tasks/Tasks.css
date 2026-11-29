@@ -1464,6 +1464,12 @@
   flex-shrink: 0;
 }
 
+.task-form__meta-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .task-form__meta-select-input {
   flex: 1;
   min-width: 0;

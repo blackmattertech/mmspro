@@ -15,10 +15,12 @@ function reportQuery(params = {}) {
     location_id: params.locationId,
     department_id: params.departmentId,
     equipment_id: params.equipmentId,
+    asset_path: params.assetPath && Object.keys(params.assetPath).length
+      ? JSON.stringify(params.assetPath)
+      : undefined,
     date_from: params.dateFrom,
     date_to: params.dateTo,
     evaluation_hours: params.evaluationHours,
-    name_field_id: params.nameFieldId,
   })
 }
 
@@ -36,7 +38,7 @@ export async function exportReliabilityExcel(params = {}) {
     blob: new Blob([bytes], {
       type: data.contentType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }),
-    filename: data.filename || 'reliability-calculator.xlsx',
+    filename: data.filename || 'reliability-analysis.xlsx',
   }
 }
 

@@ -7,8 +7,10 @@ import { useAuth } from '../../hooks/useAuth'
 import { canEditWorkOrderContent } from '../../lib/workOrderOrigin'
 import { updateWorkOrderAssignment } from '../../lib/api-work-orders'
 import { useFormFieldValues } from '../../hooks/useFormFieldValues'
-import { resolveFormActors } from '../../lib/formFillership'
+import { isOrderFromOnlyViewer, resolveFormActors } from '../../lib/formFillership'
 import { formFieldClassName } from '../../lib/formLayoutIds'
+import { useFormLayout } from '../../hooks/useFormLayout'
+import { jobNatureCatalogOptions, jobNatureFieldOptions, jobNatureSelectOptions } from '../../lib/jobNatureOptions'
 import { requiredSystemKeys, workOrderFormIdForSource } from '../../lib/workOrderForms'
 import { hydrateMasterValues } from '../../lib/formFieldSources'
 import WorkOrderProcessLayout, { useWorkOrderProcessLayout } from './WorkOrderProcessLayout'
@@ -19,6 +21,7 @@ import { findVisibleCharacterLimitError, firstCharacterLimitMessage } from '../.
 import FormLabel from '../shared/FormLabel'
 import EmployeeAvatar from '../company/EmployeeAvatar'
 import FilterableSelect from '../ui/FilterableSelect'
+import { SYSTEM_FIELD_OPTIONS } from '../../lib/systemFieldFallback'
 import '../company/CompanyShared.css'
 
 function workCenterSelectOptions(rows, currentValue) {
@@ -70,7 +73,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
     || detail?.priority
   )
   const canAct = canAssign || canClaim
-  const viewOnly = readOnly
+  const viewOnlyBase = readOnly
     || !canAct
     || !canEditWorkOrderContent({ status: detail?.status, isOrgAdmin })
 
@@ -80,6 +83,8 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
   )
   const [workCenter, setWorkCenter] = useState(detail?.work_center || '')
   const [priority, setPriority] = useState(detail?.priority || 'medium')
+  // Starts as the request's Job Nature; Order To may change it while assigning.
+  const [jobNature, setJobNature] = useState(detail?.job_nature || '')
   const [plannedStartAt, setPlannedStartAt] = useState(detail?.planned_start_at || '')
   const [plannedEndAt, setPlannedEndAt] = useState(detail?.planned_end_at || '')
   const [assignmentRemarks, setAssignmentRemarks] = useState(detail?.special_instructions || '')
@@ -107,6 +112,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
     record: {
       assigned_department_id: detail?.assigned_department_id,
       order_to_department_id: detail?.assigned_department_id,
+      order_from_department_id: detail?.work_request?.order_from_department_id || null,
       created_by: detail?.created_by,
       assignees: detail?.assignees,
     },
@@ -120,6 +126,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
     canUpdate,
     detail,
   ])
+  const viewOnly = viewOnlyBase || isOrderFromOnlyViewer(assignActors)
 
   const effectiveDepartmentId = canLH ? departmentId : (lockedDepartmentId || departmentId)
 
@@ -141,12 +148,24 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
     setEmployeeIds((detail?.assignees || []).map((a) => a.id))
     setWorkCenter(detail?.work_center || '')
     setPriority(detail?.priority || 'medium')
+    setJobNature(detail?.job_nature || '')
     setPlannedStartAt(detail?.planned_start_at || '')
     setPlannedEndAt(detail?.planned_end_at || '')
     setAssignmentRemarks(detail?.special_instructions || '')
     setError(null)
     setSuccess(null)
-  }, [detail?.id, detail?.assigned_department_id, detail?.assignees])
+  }, [detail?.id, detail?.assigned_department_id, detail?.assignees, detail?.job_nature])
+
+  const requestForm = useFormLayout(detail?.work_request_id ? 'work_request.create' : '')
+  const jobNatureOptions = useMemo(() => jobNatureSelectOptions({
+    detailOptions: detail?.job_nature_options,
+    layoutOptions: jobNatureFieldOptions(requestForm.layout),
+    catalogOptions: jobNatureCatalogOptions(requestForm.catalogFields),
+    current: jobNature,
+  }), [detail?.job_nature_options, requestForm.layout, requestForm.catalogFields, jobNature])
+  // Job Nature lives on the work request, so it only applies to work orders made from one.
+  const showJobNature = Boolean(detail?.work_request_id)
+  const jobNaturePayload = () => (showJobNature && jobNature ? { job_nature: jobNature } : {})
 
   const activeDepartments = useMemo(
     () => (departments || []).filter((d) => d.is_active !== false),
@@ -156,14 +175,15 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
     () => (employees || []).filter((e) => e.is_active !== false),
     [employees],
   )
+  const technicianOptions = useMemo(() => {
+    const byId = new Map()
+    for (const emp of [...(assignees || []), ...activeEmployees]) {
+      if (emp?.id && !byId.has(emp.id)) byId.set(emp.id, emp)
+    }
+    return [...byId.values()]
+  }, [assignees, activeEmployees])
 
   if (viewOnly && !hasLayoutAssignment && !hasAssignmentData) return null
-
-  const toggleEmployee = (id) => {
-    setEmployeeIds((prev) => (
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    ))
-  }
 
   const unclaimedRequest = Boolean(detail?.work_request_id)
     && !(detail?.assignees || []).length
@@ -189,6 +209,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
         start: true,
         work_center: workCenter || null,
         priority: priority || null,
+        ...jobNaturePayload(),
         planned_start_at: plannedStartAt ? new Date(plannedStartAt).toISOString() : null,
         planned_end_at: plannedEndAt ? new Date(plannedEndAt).toISOString() : null,
         special_instructions: assignmentRemarks || null,
@@ -230,6 +251,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
         assigned_employee_ids: employeeIds,
         work_center: workCenter || null,
         priority: priority || null,
+        ...jobNaturePayload(),
         planned_start_at: plannedStartAt ? new Date(plannedStartAt).toISOString() : null,
         planned_end_at: plannedEndAt ? new Date(plannedEndAt).toISOString() : null,
         special_instructions: assignmentRemarks || null,
@@ -298,36 +320,38 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
           {employeeIds.length > 0 ? ` (${employeeIds.length} selected)` : ''}
           {requiredMark}
         </span>
-        {employeesLoading ? (
-          <p className="wo-assignment-actions__hint">Loading {canLH ? 'employees' : 'technicians'}…</p>
-        ) : !activeEmployees.length ? (
-          <p className="wo-assignment-actions__hint">No {canLH ? 'employees' : 'technicians'} available for this selection.</p>
-        ) : (
-          <div className="wo-assignment-actions__employees" role="group" aria-label={label}>
-            {activeEmployees.map((emp) => {
-              const checked = employeeIds.includes(emp.id)
-              return (
-                <label key={emp.id} className={`wo-assignment-actions__emp${checked ? ' is-selected' : ''}`}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleEmployee(emp.id)}
-                    disabled={saving}
-                  />
-                  <EmployeeAvatar employee={emp} />
-                  <span className="wo-assignment-actions__emp-meta">
-                    <span className="wo-assignment-actions__emp-name">{emp.name}</span>
-                    {emp.departments?.name && (
-                      <span className="wo-assignment-actions__emp-sub">
-                        {emp.departments.name}
-                      </span>
-                    )}
-                  </span>
-                </label>
-              )
-            })}
-          </div>
-        )}
+        <FilterableSelect
+          multiple
+          value={employeeIds}
+          onChange={setEmployeeIds}
+          options={technicianOptions}
+          getOptionValue={(emp) => emp.id}
+          getOptionLabel={(emp) => emp.name || 'Technician'}
+          getOptionSearchLabel={(emp) => [
+            emp.name,
+            emp.departments?.name || emp.department?.name,
+          ].filter(Boolean).join(' ')}
+          renderOption={(emp) => {
+            const dept = emp.departments?.name || emp.department?.name
+            return (
+              <span className="wo-assignment-tech-option">
+                <EmployeeAvatar employee={emp} size="sm" />
+                <span className="wo-assignment-actions__emp-meta">
+                  <span className="wo-assignment-actions__emp-name">{emp.name}</span>
+                  {dept ? <span className="wo-assignment-actions__emp-sub">{dept}</span> : null}
+                </span>
+              </span>
+            )
+          }}
+          placeholder={
+            employeesLoading
+              ? 'Loading…'
+              : (technicianOptions.length ? `Select ${label.toLowerCase()}` : `No ${label.toLowerCase()} available`)
+          }
+          disabled={saving || employeesLoading || !technicianOptions.length}
+          required={Boolean(props.required)}
+          allowEmpty={false}
+        />
       </div>
     )
   }
@@ -361,20 +385,40 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
             </label>
           )
         }
+        if (key === 'job_nature') {
+          if (!showJobNature) return null
+          return (
+            <label key={key} className={className}>
+              <span className="company-form__label">Job nature{requiredMark}</span>
+              <FilterableSelect
+                className="company-form__input--select"
+                value={jobNature}
+                onChange={setJobNature}
+                options={jobNatureOptions}
+                getOptionValue={(opt) => opt.value}
+                getOptionLabel={(opt) => opt.label}
+                placeholder={requestForm.loading ? 'Loading…' : 'Select job nature'}
+                disabled={locked || !jobNatureOptions.length || (requestForm.loading && jobNatureOptions.length <= 1)}
+                allowEmpty={!jobNature}
+                emptyLabel="Select job nature"
+              />
+            </label>
+          )
+        }
         if (key === 'priority') {
           return (
             <label key={key} className={className}>
               <span className="company-form__label">Priority{requiredMark}</span>
-              <select
-                className="company-form__input"
+              <FilterableSelect
+                className="company-form__input--select"
                 value={priority}
-                onChange={(e) => setPriority(e.target.value)}
+                onChange={setPriority}
+                options={SYSTEM_FIELD_OPTIONS.priority}
+                getOptionValue={(opt) => opt.value}
+                getOptionLabel={(opt) => opt.label}
                 disabled={locked}
-              >
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
-              </select>
+                allowEmpty={false}
+              />
             </label>
           )
         }
@@ -396,7 +440,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
         }
         if (key === 'assignment_remarks') {
           return (
-            <label key={key} className={className}>
+            <div key={key} className={className}>
               <FormLabel fieldType="textarea" limit={remarksLimit}>Assignment remarks{requiredMark}</FormLabel>
               <SpellcheckInput
                 richText
@@ -408,7 +452,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
                 disabled={locked}
                 maxLength={remarksLimit}
               />
-            </label>
+            </div>
           )
         }
         return null
@@ -442,6 +486,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
             <>
               {renderAssigneesReadOnly()}
               {renderAssignmentField('work_center')}
+              {renderAssignmentField('job_nature')}
               {renderAssignmentField('priority')}
               {renderAssignmentField('planned_start_at')}
               {renderAssignmentField('planned_end_at')}
@@ -478,18 +523,19 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
                   emptyLabel="Select work center"
                 />
               </label>
+              {renderAssignmentField('job_nature', { className: 'company-form__field' })}
               <label className="company-form__field">
                 <span className="company-form__label">Priority</span>
-                <select
-                  className="company-form__input"
+                <FilterableSelect
+                  className="company-form__input--select"
                   value={priority}
-                  onChange={(e) => setPriority(e.target.value)}
+                  onChange={setPriority}
+                  options={SYSTEM_FIELD_OPTIONS.priority}
+                  getOptionValue={(opt) => opt.value}
+                  getOptionLabel={(opt) => opt.label}
                   disabled={saving}
-                >
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                </select>
+                  allowEmpty={false}
+                />
               </label>
               <label className="company-form__field">
                 <span className="company-form__label">Planned start</span>
@@ -499,7 +545,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
                 <span className="company-form__label">Planned end</span>
                 <DateField value={plannedEndAt} onChange={setPlannedEndAt} withTime disabled={saving} />
               </label>
-              <label className="company-form__field">
+              <div className="company-form__field">
                 <FormLabel fieldType="textarea" limit={remarksLimit}>Assignment remarks</FormLabel>
                 <SpellcheckInput
                   richText
@@ -511,7 +557,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
                   disabled={saving}
                   maxLength={remarksLimit}
                 />
-              </label>
+              </div>
             </>
           )}
           <button
@@ -567,6 +613,7 @@ export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly
             <>
               {renderTechnicianPicker()}
               {renderAssignmentField('work_center')}
+              {renderAssignmentField('job_nature')}
               {renderAssignmentField('priority')}
               {renderAssignmentField('planned_start_at')}
               {renderAssignmentField('planned_end_at')}

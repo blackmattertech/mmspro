@@ -18,8 +18,10 @@ import {
 
 const router = Router()
 
-const canRead = requireModulePermission('equipment', 'read')
-const canUpdate = requireModulePermission('equipment', 'update')
+const canRead = requireModulePermission('reliability', 'read')
+const canCreate = requireModulePermission('reliability', 'create')
+const canUpdate = requireModulePermission('reliability', 'update')
+const canDelete = requireModulePermission('reliability', 'delete')
 
 router.use(verifyAuth, requireOrgAccess, loadOrgPermissions)
 
@@ -30,6 +32,7 @@ function reportFiltersFromQuery(req) {
     locationId,
     departmentId: req.query.department_id || null,
     equipmentId: req.query.equipment_id || null,
+    assetPath: req.query.asset_path || null,
     dateFrom: req.query.date_from,
     dateTo: req.query.date_to,
     evaluationHours: req.query.evaluation_hours,
@@ -78,7 +81,7 @@ router.get('/manual-hours', canRead, async (req, res) => {
   }
 })
 
-router.post('/manual-hours', canUpdate, async (req, res) => {
+router.post('/manual-hours', canCreate, async (req, res) => {
   try {
     const row = await createManualRunningHours(
       req.userProfile.org_id,
@@ -104,7 +107,7 @@ router.patch('/manual-hours/:id', canUpdate, async (req, res) => {
   }
 })
 
-router.delete('/manual-hours/:id', canUpdate, async (req, res) => {
+router.delete('/manual-hours/:id', canDelete, async (req, res) => {
   try {
     const row = await deleteManualRunningHours(req.userProfile.org_id, req.params.id)
     res.json(row)

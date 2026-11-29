@@ -412,6 +412,10 @@
   font-style: normal;
 }
 
+.plans-form .filterable-select__input {
+  padding-right: 36px;
+}
+
 .plans-form input,
 .plans-form select,
 .plans-form textarea {

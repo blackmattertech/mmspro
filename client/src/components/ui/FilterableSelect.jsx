@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useFixedPopover } from '../../hooks/useFixedPopover'
+import { toggleMultiValue } from '../../lib/multiSelect.js'
 import './FilterableSelect.css'
 
 function normalizeOptions(options, getOptionValue, getOptionLabel, getOptionSearchLabel) {
@@ -54,6 +55,7 @@ export default function FilterableSelect({
   'aria-label': ariaLabel,
   allowEmpty = true,
   emptyLabel,
+  multiple = false,
   onCreate,
   createLabel = 'Create',
   onQueryChange,
@@ -87,11 +89,19 @@ export default function FilterableSelect({
     [options, getOptionValue, getOptionLabel, getOptionSearchLabel],
   )
 
-  const selectedValue = value === null || value === undefined ? '' : String(value)
-  const selected = normalized.find((o) => o.value === selectedValue)
-    || (selectedValue
-      ? { value: selectedValue, label: selectedValue, searchText: selectedValue, option: selectedValue }
-      : null)
+  const multipleValues = multiple
+    ? (Array.isArray(value) ? value.map((item) => String(item ?? '').trim()).filter(Boolean) : [])
+    : null
+  const selectedValue = multiple || value === null || value === undefined ? '' : String(value)
+  const selected = multiple
+    ? null
+    : (normalized.find((o) => o.value === selectedValue)
+      || (selectedValue
+        ? { value: selectedValue, label: selectedValue, searchText: selectedValue, option: selectedValue }
+        : null))
+  const multipleLabel = multiple
+    ? normalized.filter((o) => multipleValues.includes(o.value)).map((o) => o.label).join(', ')
+    : ''
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -103,7 +113,7 @@ export default function FilterableSelect({
 
   const listItems = useMemo(() => {
     const items = []
-    if (allowEmpty && !required && !showCreate) {
+    if (!multiple && allowEmpty && !required && !showCreate) {
       items.push({
         value: '',
         label: emptyLabel ?? placeholder,
@@ -114,7 +124,7 @@ export default function FilterableSelect({
       items.push({ ...opt, isPlaceholder: false })
     }
     return items
-  }, [allowEmpty, required, emptyLabel, placeholder, filtered, showCreate])
+  }, [allowEmpty, required, emptyLabel, placeholder, filtered, showCreate, multiple])
 
   const handleCreate = () => {
     onCreate?.(query.trim())
@@ -147,7 +157,16 @@ export default function FilterableSelect({
     setHighlightedIndex(idx >= 0 ? idx : 0)
   }, [query, open, listItems, selectedValue])
 
+  const isChosen = (itemValue) => (
+    multiple ? multipleValues.includes(itemValue) : itemValue === selectedValue
+  )
+
   const pick = (nextValue) => {
+    if (multiple) {
+      onChange(toggleMultiValue(multipleValues, nextValue))
+      setQuery('')
+      return
+    }
     onChange(nextValue)
     close()
   }
@@ -212,8 +231,8 @@ export default function FilterableSelect({
     highlighted?.scrollIntoView({ block: 'nearest' })
   }, [highlightedIndex, open, popoverRef])
 
-  const inputDisplay = open ? query : (selected?.label || '')
-  const showPlaceholder = !open && !selected?.label
+  const inputDisplay = open ? query : (multiple ? multipleLabel : (selected?.label || ''))
+  const showPlaceholder = !open && !(multiple ? multipleLabel : selected?.label)
 
   const menu = open && style
     ? createPortal(
@@ -247,10 +266,11 @@ export default function FilterableSelect({
               <button
                 type="button"
                 role="option"
-                aria-selected={item.value === selectedValue}
+                aria-selected={isChosen(item.value)}
                 className={[
                   'filterable-select__option',
-                  item.value === selectedValue ? 'filterable-select__option--selected' : '',
+                  multiple ? 'filterable-select__option--multi' : '',
+                  isChosen(item.value) ? 'filterable-select__option--selected' : '',
                   index === highlightedIndex ? 'filterable-select__option--highlighted' : '',
                   item.isPlaceholder ? 'filterable-select__option--placeholder' : '',
                 ].filter(Boolean).join(' ')}
@@ -258,6 +278,7 @@ export default function FilterableSelect({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(item.value)}
               >
+                {multiple && !item.isPlaceholder ? <span className="filterable-select__check" aria-hidden /> : null}
                 {renderOption && !item.isPlaceholder && item.option != null
                   ? renderOption(item.option, item)
                   : item.label}
@@ -280,7 +301,7 @@ export default function FilterableSelect({
           tabIndex={-1}
           aria-hidden="true"
           className="filterable-select__validator"
-          value={selectedValue}
+          value={multiple ? multipleValues.join(',') : selectedValue}
           required
           onChange={() => {}}
         />
