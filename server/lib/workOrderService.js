@@ -14,6 +14,11 @@ import {
   canEditWorkOrderStatusProgressRemarks,
 } from './formFillership.js'
 import { assertCanEditWorkOrderContent, isScheduledWorkOrder } from './workOrderOrigin.js'
+import {
+  WORK_ORDER_PROGRESS_BY_STATUS,
+  lifecycleProgressPatchForTransition,
+} from './statusProgress.js'
+import { resolveVendorCurrency } from '../shared/currencies.js'
 
 export const WO_STATUSES = [
   'draft',
@@ -544,6 +549,17 @@ export async function updateWorkOrderLifecycle(orgId, profileId, workOrderId, bo
   // Preserve existing WO rollup stamps instead of wiping them.
   const preserveIfEmpty = new Set(['work_start_at', 'work_end_at'])
 
+  let companyCurrency = ''
+  if (body.vendor_currency !== undefined) {
+    const { data: orgRow, error: orgCurrencyError } = await supabaseAdmin
+      .from('organizations')
+      .select('currency')
+      .eq('id', orgId)
+      .maybeSingle()
+    if (orgCurrencyError) throw orgCurrencyError
+    companyCurrency = orgRow?.currency || ''
+  }
+
   for (const key of scalarKeys) {
     if (body[key] === undefined) continue
     if (key === 'material_consumed') {
@@ -552,6 +568,10 @@ export async function updateWorkOrderLifecycle(orgId, profileId, workOrderId, bo
     }
     if (key === 'dos_and_donts') {
       patch[key] = clipDosDontsValue(fieldLimits, body[key])
+      continue
+    }
+    if (key === 'vendor_currency') {
+      patch[key] = resolveVendorCurrency(body[key], companyCurrency)
       continue
     }
     if (limitedTextKeys.has(key)) {
@@ -656,9 +676,15 @@ export async function updateWorkOrderLifecycle(orgId, profileId, workOrderId, bo
 
   if (body.process_extras && typeof body.process_extras === 'object') {
     const { loadRuntimeFormLayout } = await import('./orgFormLayouts.js')
-    const { validateLayoutNumberMaxBounds } = await import('../shared/workOrderReliabilityFields.js')
+    const {
+      validateLayoutNumberMaxBounds,
+      gateBreakdownLayout,
+    } = await import('../shared/workOrderReliabilityFields.js')
     const formId = workOrderFormIdForSource(existing.source_type)
-    const layout = await loadRuntimeFormLayout(orgId, formId)
+    const layout = gateBreakdownLayout(
+      await loadRuntimeFormLayout(orgId, formId),
+      Boolean(patch.is_breakdown != null ? patch.is_breakdown : existing.is_breakdown),
+    )
     const reliabilityError = validateLayoutNumberMaxBounds({
       layout,
       values: body.process_extras,
@@ -754,14 +780,21 @@ export async function updateWorkOrderLifecycle(orgId, profileId, workOrderId, bo
 
       const { workOrderFormIdForSource, layoutForStages } = await import('./workOrderForms.js')
       const { loadRuntimeFormLayout, listFormFieldValues } = await import('./orgFormLayouts.js')
-      const { validateBreakdownReliabilityHoursRequired } = await import('../shared/workOrderReliabilityFields.js')
+      const {
+        validateBreakdownReliabilityHoursRequired,
+        gateBreakdownLayout,
+      } = await import('../shared/workOrderReliabilityFields.js')
       const formId = workOrderFormIdForSource(existing.source_type)
-      const layout = layoutForStages(await loadRuntimeFormLayout(orgId, formId), ['execution', 'closeout'], { includeUnstaged: false })
-      validateCompletionFields({ ...existing, ...patch, status: nextStatus }, layout)
-
       const isBreakdown = Boolean(
         (patch.is_breakdown != null ? patch.is_breakdown : existing.is_breakdown),
       )
+      // Breakdown times and hours only apply to Breakdown job natures.
+      const layout = gateBreakdownLayout(
+        layoutForStages(await loadRuntimeFormLayout(orgId, formId), ['execution', 'closeout'], { includeUnstaged: false }),
+        isBreakdown,
+      )
+      validateCompletionFields({ ...existing, ...patch, status: nextStatus }, layout)
+
       if (isBreakdown && ['completed', 'verified', 'closed'].includes(nextStatus)) {
         const storedExtras = await listFormFieldValues(orgId, formId, workOrderId)
         const extras = {
@@ -772,6 +805,9 @@ export async function updateWorkOrderLifecycle(orgId, profileId, workOrderId, bo
           isBreakdown: true,
           status: nextStatus,
           values: extras,
+          requireBreakdownTimes: true,
+          breakdownStartAt: patch.breakdown_start_at ?? existing.breakdown_start_at,
+          breakdownEndAt: patch.breakdown_end_at ?? existing.breakdown_end_at,
         })
         if (reliabilityRequiredError) {
           const err = new Error(reliabilityRequiredError)
@@ -791,10 +827,29 @@ export async function updateWorkOrderLifecycle(orgId, profileId, workOrderId, bo
     patch.status = nextStatus
   }
 
+  let transitionStatuses = []
+  if (
+    nextStatus
+    && !Object.prototype.hasOwnProperty.call(WORK_ORDER_PROGRESS_BY_STATUS, nextStatus)
+  ) {
+    const { listOrgStatuses } = await import('./orgStatusService.js')
+    transitionStatuses = await listOrgStatuses(orgId, 'work_order', { includeInactive: true })
+  }
+  const transitionProgress = lifecycleProgressPatchForTransition({
+    previousStatus: existing.status,
+    nextStatus,
+    existingProgressPercent: existing.progress_percent,
+    explicitProgressPercent: body.progress_percent,
+    statuses: transitionStatuses,
+  })
+  if (transitionProgress !== undefined) {
+    patch.progress_percent = transitionProgress
+  }
+
   const now = new Date().toISOString()
   patch.updated_at = now
 
-  const { data: updated, error: updateError } = await supabaseAdmin
+  let { data: updated, error: updateError } = await supabaseAdmin
     .from('manual_work_orders')
     .update(patch)
     .eq('id', workOrderId)
@@ -804,12 +859,26 @@ export async function updateWorkOrderLifecycle(orgId, profileId, workOrderId, bo
 
   if (updateError) {
     const message = updateError.message || ''
-    if (/progress_percent/i.test(message) && /schema cache|does not exist|column/i.test(message)) {
+    const missingProgressColumn = /progress_percent/i.test(message)
+      && /schema cache|does not exist|column/i.test(message)
+    if (missingProgressColumn && body.progress_percent === undefined && 'progress_percent' in patch) {
+      const fallbackPatch = { ...patch }
+      delete fallbackPatch.progress_percent
+      const retry = await supabaseAdmin
+        .from('manual_work_orders')
+        .update(fallbackPatch)
+        .eq('id', workOrderId)
+        .eq('org_id', orgId)
+        .select('*')
+        .single()
+      updated = retry.data
+      updateError = retry.error
+    } else if (missingProgressColumn) {
       const err = new Error('Apply supabase-patches/111-work-order-manual-progress.sql, then try again.')
       err.status = 503
       throw err
     }
-    throw updateError
+    if (updateError) throw updateError
   }
 
   if (nextStatus !== existing.status) {
@@ -873,7 +942,8 @@ export async function updateWorkOrderLifecycle(orgId, profileId, workOrderId, bo
       }
     }
   } else if (Object.keys(patch).length > 1) {
-    const onlyProgress = Object.prototype.hasOwnProperty.call(patch, 'progress_percent')
+    const onlyProgress = body.progress_percent !== undefined
+      && Object.prototype.hasOwnProperty.call(patch, 'progress_percent')
       && Object.keys(patch).every((key) => (
         key === 'updated_at'
         || key === 'progress_percent'

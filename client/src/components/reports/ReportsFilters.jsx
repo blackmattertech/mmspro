@@ -357,7 +357,7 @@ export default function ReportsFilters({
                     reportKind === 'warranty'
                       ? [
                         { value: 'Active', label: 'Active' },
-                        { value: 'Expired', label: 'Expired' },
+                        { value: 'Out of warranty', label: 'Out of warranty' },
                       ]
                       : (options?.statuses || [])
                   }

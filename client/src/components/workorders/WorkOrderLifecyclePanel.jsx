@@ -12,7 +12,9 @@ import {
   canEditFilledBy,
   canEditWorkOrderStatusProgressRemarks,
   canEditWorkOrderSupervisorStatus,
+  isOrderFromOnlyViewer,
   resolveFormActors,
+  resolveWorkOrderSupervisor,
 } from '../../lib/formFillership'
 import { formFieldClassName, parseLayoutId } from '../../lib/formLayoutIds'
 import {
@@ -22,6 +24,7 @@ import {
 } from '../../lib/workOrderForms'
 import WorkOrderProcessLayout, { useWorkOrderProcessLayout } from './WorkOrderProcessLayout'
 import { uploadWorkOrderFile } from '../../lib/workOrderAssets'
+import { notifyTabCountsChanged } from '../../lib/tabCountEvents'
 import { useOrg } from '../../hooks/useOrg'
 import { useProfile } from '../../hooks/useProfile'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -40,9 +43,11 @@ import FilterableSelect from '../ui/FilterableSelect'
 import MasterPicker from '../forms/MasterPicker'
 import { hydrateMasterValues, splitBoundValues } from '../../lib/formFieldSources'
 import {
+  gateBreakdownLayout,
   validateBreakdownReliabilityHoursRequired,
   validateLayoutNumberMaxBounds,
 } from '../../../../shared/workOrderReliabilityFields.js'
+import { resolveVendorCurrency } from '../../../../shared/currencies.js'
 import WorkOrderAttachmentsField from './WorkOrderAttachmentsField'
 import WorkOrderDayTabs from './WorkOrderDayTabs'
 import WorkOrderMaterialDetailsModal from './WorkOrderMaterialDetailsModal'
@@ -153,12 +158,16 @@ function toPendingFile(file) {
   }
 }
 
-function Field({ label, children, full = false, maxLength, fieldType }) {
+/**
+ * Use as="div" when children contain a rich text editor: a label element would forward
+ * clicks to the first button in the editor toolbar (Bold) and toggle formatting.
+ */
+function Field({ label, children, full = false, maxLength, fieldType, as: Tag = 'label' }) {
   return (
-    <label className={`company-form__field${full ? ' company-form__field--full' : ''}`}>
+    <Tag className={`company-form__field${full ? ' company-form__field--full' : ''}`}>
       <FormLabel fieldType={fieldType} limit={maxLength}>{label}</FormLabel>
       {children}
-    </label>
+    </Tag>
   )
 }
 
@@ -334,7 +343,7 @@ function CloseWorkOrderConfirm({ woNumber, statusLabel, saving, onCancel, onConf
   )
 }
 
-function formFromDetail(detail) {
+function formFromDetail(detail, companyCurrency) {
   const dosDonts = parseDosDonts(detail?.dos_and_donts)
   return {
     permit_required: Boolean(detail?.permit_required),
@@ -347,7 +356,7 @@ function formFromDetail(detail) {
     work_end_at: detail?.work_end_at || '',
     vendor_id: detail?.vendor_id || '',
     vendor_expense: detail?.vendor_expense ?? '',
-    vendor_currency: detail?.vendor_currency || 'USD',
+    vendor_currency: resolveVendorCurrency(detail?.vendor_currency, companyCurrency),
     labour_count: detail?.labour_count ?? '',
     breakdown_start_at: detail?.breakdown_start_at || '',
     breakdown_end_at: detail?.breakdown_end_at || '',
@@ -375,19 +384,22 @@ export default function WorkOrderLifecyclePanel({
   canUpdate: canUpdateProp = true,
   hideHeader = false,
   hideWorkRequestForm = false,
+  onlySectionIds = null,
+  hidden = false,
 }) {
   const navigate = useNavigate()
   const { org } = useOrg()
+  const companyCurrency = org?.currency || ''
   const { profile, employee } = useProfile()
   const { isOrgAdmin, canUpdate: canUpdateModule, canCreate, canRead, session } = usePermissions()
   const { labelByKey: statusLabels } = useOrgStatusOptions('work_order', { includeInactive: true })
-  const canUpdate = Boolean(
+  const contentEditable = Boolean(
     canUpdateProp
     && canEditWorkOrderContent({ status: detail?.status, isOrgAdmin }),
   )
   const { maxLength } = useTextFieldLimits()
   const { requestFiles, executionFiles } = splitWorkOrderAttachments(detail?.attachments)
-  const [form, setForm] = useState(() => formFromDetail(detail))
+  const [form, setForm] = useState(() => formFromDetail(detail, companyCurrency))
   const [pendingFiles, setPendingFiles] = useState([])
   const [removedPaths, setRemovedPaths] = useState([])
   const [saving, setSaving] = useState(false)
@@ -432,7 +444,7 @@ export default function WorkOrderLifecyclePanel({
     const preferred = preferredDayId
       ? logs.find((row) => row.id === preferredDayId) || null
       : null
-    const base = formFromDetail(nextDetail)
+    const base = formFromDetail(nextDetail, companyCurrency)
 
     if (preferred && preferred.log_date !== today) {
       return {
@@ -477,7 +489,7 @@ export default function WorkOrderLifecyclePanel({
     setShowFollowUp(false)
     setConfirmClose(false)
     setPendingStatus(detail?.status || '')
-  }, [detail?.id, detail?.updated_at, detail?.status, dayLogs.length, todayKey])
+  }, [detail?.id, detail?.updated_at, detail?.status, dayLogs.length, todayKey, companyCurrency])
 
   const canReadTaskFollowUps = canRead('tasks_followups')
 
@@ -498,11 +510,6 @@ export default function WorkOrderLifecyclePanel({
     [detail?.allowed_next_statuses],
   )
 
-  const canSupervise = Boolean(
-    isOrgAdmin
-    || canUpdateModule('work_orders_approve')
-    || detail?.supervisor_id === profile?.id
-  )
   const processFormId = workOrderFormIdForSource(detail?.source_type)
   const processStages = lifecycleStagesForStatus(detail?.status)
   const { layout: processLayout } = useWorkOrderProcessLayout(processFormId, processStages)
@@ -511,24 +518,34 @@ export default function WorkOrderLifecyclePanel({
     () => hydrateMasterValues(processFormId, processLayout, detail, processExtras.values),
     [processFormId, processLayout, detail, processExtras.values],
   )
+  const actorRecord = {
+    created_by: detail?.created_by,
+    requested_by: detail?.requester_id,
+    assigned_department_id: detail?.assigned_department_id,
+    order_to_department_id: detail?.assigned_department_id,
+    order_from_department_id: detail?.work_request?.order_from_department_id || null,
+    supervisor_id: detail?.supervisor_id,
+    assignees: detail?.assignees,
+  }
+  const employeeDepartmentId = session?.department_id || employee?.department_id
   const processActors = resolveFormActors({
     formId: processFormId,
     isOrgAdmin,
     profileId: profile?.id,
-    employeeId: employee?.id,
+    employeeId: session?.employee_id || employee?.id,
     isDepartmentHead: Boolean(session?.is_department_head || employee?.is_department_head),
-    employeeDepartmentId: session?.department_id || employee?.department_id,
+    employeeDepartmentId,
     canApproveIncoming: canUpdateModule('work_request_approve') || canUpdateModule('work_request_incoming'),
-    isSupervisor: canSupervise,
-    record: {
-      created_by: detail?.created_by,
-      requested_by: detail?.requester_id,
-      assigned_department_id: detail?.assigned_department_id,
-      order_to_department_id: detail?.assigned_department_id,
-      supervisor_id: detail?.supervisor_id,
-      assignees: detail?.assignees,
-    },
+    isSupervisor: resolveWorkOrderSupervisor({
+      isOrgAdmin,
+      canApproveWorkOrders: canUpdateModule('work_orders_approve'),
+      profileId: profile?.id,
+      employeeDepartmentId,
+      record: actorRecord,
+    }),
+    record: actorRecord,
   })
+  const canUpdate = Boolean(contentEditable && !isOrderFromOnlyViewer(processActors))
   const canDriveStatusProgressRemarks = canEditWorkOrderStatusProgressRemarks(processActors)
   const canDriveSupervisorStatus = canEditWorkOrderSupervisorStatus(processActors)
   const visibleStatuses = useMemo(
@@ -628,7 +645,7 @@ export default function WorkOrderLifecyclePanel({
       work_end_at: form.work_end_at || null,
       vendor_id: form.vendor_id || null,
       vendor_expense: form.vendor_expense === '' ? null : Number(form.vendor_expense),
-      vendor_currency: form.vendor_currency || 'USD',
+      vendor_currency: resolveVendorCurrency(form.vendor_currency, companyCurrency),
       labour_count: form.labour_count === '' ? null : Number(form.labour_count),
       breakdown_start_at: form.breakdown_start_at || null,
       breakdown_end_at: form.breakdown_end_at || null,
@@ -686,7 +703,7 @@ export default function WorkOrderLifecyclePanel({
       ])
       if (futureDateError) throw new Error(futureDateError)
       const reliabilityError = validateLayoutNumberMaxBounds({
-        layout: processLayout,
+        layout: gateBreakdownLayout(processLayout, Boolean(detail.is_breakdown)),
         values: processExtras.values || {},
         breakdownStartAt: form.breakdown_start_at,
         breakdownEndAt: form.breakdown_end_at,
@@ -697,6 +714,9 @@ export default function WorkOrderLifecyclePanel({
           isBreakdown: Boolean(detail.is_breakdown),
           status,
           values: processExtras.values || {},
+          requireBreakdownTimes: true,
+          breakdownStartAt: form.breakdown_start_at,
+          breakdownEndAt: form.breakdown_end_at,
         })
         if (reliabilityRequiredError) throw new Error(reliabilityRequiredError)
       }
@@ -733,6 +753,7 @@ export default function WorkOrderLifecyclePanel({
       setPendingFiles([])
       setRemovedPaths([])
       setForm((prev) => ({ ...prev, remarks: '' }))
+      notifyTabCountsChanged('work_orders')
       onUpdated?.(updated)
     } catch (err) {
       setError(err.message)
@@ -852,7 +873,6 @@ export default function WorkOrderLifecyclePanel({
       record={detail}
       recordKind="work_order"
       embedded={checklistInLayout}
-      defaultOpen={!checklistComplete}
       onSave={canEditChecklist ? () => run(undefined) : null}
       saving={saving}
       saveLabel="Save checklist"
@@ -1185,7 +1205,7 @@ export default function WorkOrderLifecyclePanel({
     if (textMap[key]) {
       const [label, formKey] = textMap[key]
       return (
-        <label key={key} className={className}>
+        <div key={key} className={className}>
           <FormLabel fieldType="textarea" limit={maxLength(formKey)}>{label}{requiredMark}</FormLabel>
           <SpellcheckInput
             richText
@@ -1197,7 +1217,7 @@ export default function WorkOrderLifecyclePanel({
             maxLength={maxLength(formKey)}
             disabled={locked}
           />
-        </label>
+        </div>
       )
     }
 
@@ -1311,6 +1331,7 @@ export default function WorkOrderLifecyclePanel({
       )}
       {canDriveStatusProgressRemarks ? (
         <Field
+          as="div"
           label={isPmScheduled ? 'Remarks' : 'Action remarks'}
           full
           fieldType="textarea"
@@ -1340,6 +1361,7 @@ export default function WorkOrderLifecyclePanel({
           onUpdated={onUpdated}
           layout="panel"
           editable={canDriveStatusProgressRemarks}
+          pendingStatus={pendingStatus}
         />
       </div>
       {statusPickerOptions.length > 0 ? (
@@ -1448,7 +1470,7 @@ export default function WorkOrderLifecyclePanel({
               />
               <p className="company-form__hint">{FIELD_HELP_TEXT.short_description.hint}</p>
             </label>
-            <label className="company-form__field company-form__field--full">
+            <div className="company-form__field company-form__field--full">
               <FormLabel fieldType="textarea" limit={maxLength('problem_description')}>Details</FormLabel>
               <SpellcheckInput
                 richText
@@ -1461,7 +1483,7 @@ export default function WorkOrderLifecyclePanel({
                 maxLength={maxLength('problem_description')}
               />
               <p className="company-form__hint">{FIELD_HELP_TEXT.problem_description.hint}</p>
-            </label>
+            </div>
             <label className="company-form__field">
               <span className="company-form__label">Priority</span>
               <FilterableSelect
@@ -1502,7 +1524,7 @@ export default function WorkOrderLifecyclePanel({
   ) : null
 
   return (
-    <div className="wo-lifecycle">
+    <div className="wo-lifecycle" hidden={hidden ? true : undefined}>
       {hideHeader ? null : (
       <section className="wo-received-detail__section">
         <h3>Header</h3>
@@ -1592,7 +1614,7 @@ export default function WorkOrderLifecyclePanel({
               setActiveDayId(log.id)
               setTodayDraft(null)
               setForm(() => {
-                const base = formFromDetail(detail)
+                const base = formFromDetail(detail, companyCurrency)
                 return {
                   ...base,
                   ...formPatchFromSnapshot(log.field_snapshot || {}, { blankMissing: true }),
@@ -1642,6 +1664,8 @@ export default function WorkOrderLifecyclePanel({
           actors={processActors}
           disabled={saving || viewingPastDay}
           renderField={renderLifecycleField}
+          isBreakdown={Boolean(detail.is_breakdown)}
+          onlySectionIds={onlySectionIds}
         />
       )}
 

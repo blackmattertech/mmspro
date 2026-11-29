@@ -42,6 +42,7 @@ import {
 } from '../../lib/reportReadyService.js'
 import { normalizeEmailBodyText } from '../../lib/reportEmail.js'
 import { sendBase64Export, sendBlobExport, wantsBlobExport } from '../../lib/exportResponse.js'
+import { XLSX_CONTENT_TYPE } from '../../shared/excelLayout.js'
 
 const router = Router()
 
@@ -113,7 +114,7 @@ function reportQueryFrom(source = {}) {
   }
 }
 
-async function exportFromRequest(req, body = {}, formats = ['pdf', 'csv']) {
+async function exportFromRequest(req, body = {}, formats = ['pdf', 'xlsx']) {
   return buildReportExport({
     orgId: req.userProfile.org_id,
     session: req.orgPermissions,
@@ -325,21 +326,25 @@ router.post('/:key/pdf', requireReportRead, async (req, res) => {
   }
 })
 
-router.post('/:key/csv', requireReportRead, async (req, res) => {
+async function sendReportXlsx(req, res) {
   try {
-    const bundle = await exportFromRequest(req, req.body || {}, ['csv'])
-    const filename = attachmentFilename(bundle.csvFilename, 'report.csv')
+    const bundle = await exportFromRequest(req, req.body || {}, ['xlsx'])
+    const filename = attachmentFilename(bundle.xlsxFilename, 'report.xlsx')
     const payload = {
-      buffer: Buffer.from(bundle.csv, 'utf8'),
+      buffer: bundle.xlsx,
       filename,
-      contentType: 'text/csv; charset=utf-8',
+      contentType: XLSX_CONTENT_TYPE,
     }
     if (wantsBlobExport(req)) sendBlobExport(res, payload)
     else sendBase64Export(res, payload)
   } catch (err) {
     sendError(res, err)
   }
-})
+}
+
+router.post('/:key/xlsx', requireReportRead, sendReportXlsx)
+// Deprecated alias: older clients still call /csv; they now receive the formatted Excel file.
+router.post('/:key/csv', requireReportRead, sendReportXlsx)
 
 router.post('/:key/ready', requireReportRead, requireModulePermission('reports_ready', 'create'), async (req, res) => {
   try {

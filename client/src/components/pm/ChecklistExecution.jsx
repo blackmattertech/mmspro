@@ -239,7 +239,6 @@ export default function ChecklistExecution({
   disabled = false,
   record = null,
   recordKind = 'work_order',
-  defaultOpen = false,
   embedded = false,
   onSave = null,
   saving = false,
@@ -248,14 +247,11 @@ export default function ChecklistExecution({
   const { org } = useOrg()
   const { employee, profile, avatarUrl } = useProfile()
   const [logoUrl, setLogoUrl] = useState(null)
-  const [open, setOpen] = useState(defaultOpen)
+  // Always collapsed by default; only the user's click expands it.
+  const [open, setOpen] = useState(false)
   const [capturedAt, setCapturedAt] = useState(null)
   const fields = Array.isArray(snapshot?.fields) ? snapshot.fields : []
   const sections = Array.isArray(snapshot?.sections) ? snapshot.sections : []
-
-  useEffect(() => {
-    if (defaultOpen) setOpen(true)
-  }, [defaultOpen])
 
   useEffect(() => {
     let cancelled = false
@@ -371,7 +367,6 @@ export default function ChecklistExecution({
           <h3 className="pm-checklist-toggle__title">{checklistName}</h3>
           <p className="pm-checklist-toggle__meta">
             {progress.done}/{progress.total} complete
-            {snapshot?.version ? ` · v${snapshot.version}` : ''}
             {progress.complete ? ' · Ready' : ' · Required before Completed'}
           </p>
         </div>
@@ -392,7 +387,7 @@ export default function ChecklistExecution({
             onClick={() => setOpen((prev) => !prev)}
             aria-expanded={open}
           >
-            {open ? 'Hide checklist' : 'View checklist'}
+            {open ? 'Collapse checklist' : 'Expand checklist'}
           </button>
         </div>
       </div>
@@ -419,16 +414,13 @@ export default function ChecklistExecution({
             </div>
           </header>
 
-          <div className="pm-checklist-sheet__title-block">
-            {snapshot?.version ? (
-              <span className="pm-checklist-sheet__version">Version {snapshot.version}</span>
-            ) : null}
-            {progress.complete && capturedAt ? (
+          {progress.complete && capturedAt ? (
+            <div className="pm-checklist-sheet__title-block">
               <span className="pm-checklist-sheet__captured">
                 Captured {formatStamp(capturedAt)}
               </span>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
 
           {metaRows.length > 0 && (
             <dl className="pm-checklist-sheet__meta">

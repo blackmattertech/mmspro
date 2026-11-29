@@ -5,6 +5,7 @@ import {
   setCachedListResponse,
   listResponseCacheKey,
 } from '../lib/listResponseCache'
+import { TAB_COUNTS_EVENT } from '../lib/tabCountEvents'
 
 export function useWorkOrderList(fetchOrders, {
   cacheKey = null,
@@ -60,6 +61,18 @@ export function useWorkOrderList(fetchOrders, {
     }
     load()
   }, [load, cacheKey, applyRows])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined
+    const onActivity = (event) => {
+      const module = event?.detail?.module
+      if (!module || module === 'work_orders') {
+        load({ silent: true })
+      }
+    }
+    window.addEventListener(TAB_COUNTS_EVENT, onActivity)
+    return () => window.removeEventListener(TAB_COUNTS_EVENT, onActivity)
+  }, [load])
 
   return { orders, total, statusCounts, loading, error, reload: load }
 }

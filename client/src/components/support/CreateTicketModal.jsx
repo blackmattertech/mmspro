@@ -13,6 +13,7 @@ import {
 } from '../../lib/supportTicketAssets'
 import PageBack from '../shared/PageBack'
 import FormLabel from '../shared/FormLabel'
+import FilterableSelect from '../ui/FilterableSelect'
 import NavIcon from '../layout/NavIcon'
 import SpellcheckInput from '../shared/SpellcheckInput'
 import { normalizeRichTextValue } from '../../lib/richText'
@@ -62,6 +63,7 @@ export default function CreateTicketModal({
   useEffect(() => () => revokePendingSupportFiles(pending), [pending])
 
   const set = (key) => (event) => setForm((prev) => ({ ...prev, [key]: event.target.value }))
+  const setValue = (key) => (value) => setForm((prev) => ({ ...prev, [key]: value }))
 
   const pickFiles = (event) => {
     try {
@@ -134,30 +136,43 @@ export default function CreateTicketModal({
           </label>
           <label className="company-form__field">
             <FormLabel>Category *</FormLabel>
-            <select className="company-form__input" value={form.category} onChange={set('category')}>
-              {TICKET_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
-            </select>
+            <FilterableSelect
+              className="company-form__input--select"
+              value={form.category}
+              onChange={setValue('category')}
+              options={TICKET_CATEGORIES}
+              allowEmpty={false}
+            />
           </label>
           <label className="company-form__field">
             <FormLabel>Priority *</FormLabel>
-            <select className="company-form__input" value={form.priority} onChange={set('priority')}>
-              {TICKET_PRIORITIES.map((item) => (
-                <option key={item.id} value={item.id}>{item.label} — {item.description}</option>
-              ))}
-            </select>
+            <FilterableSelect
+              className="company-form__input--select"
+              value={form.priority}
+              onChange={setValue('priority')}
+              options={TICKET_PRIORITIES}
+              getOptionValue={(item) => item.id}
+              getOptionLabel={(item) => `${item.label} — ${item.description}`}
+              allowEmpty={false}
+            />
           </label>
           <label className="company-form__field">
             <FormLabel>Related module</FormLabel>
-            <select className="company-form__input" value={form.related_module} onChange={set('related_module')}>
-              <option value="">Not linked</option>
-              {RELATED_MODULES.map((item) => <option key={item}>{item}</option>)}
-            </select>
+            <FilterableSelect
+              className="company-form__input--select"
+              value={form.related_module}
+              onChange={setValue('related_module')}
+              options={RELATED_MODULES}
+              placeholder="Not linked"
+              emptyLabel="Not linked"
+              allowEmpty
+            />
           </label>
           <label className="company-form__field">
             <FormLabel>Impacted asset ID</FormLabel>
             <input className="company-form__input" value={form.asset_ref} onChange={set('asset_ref')} maxLength={80} />
           </label>
-          <label className="company-form__field">
+          <div className="company-form__field">
             <FormLabel fieldType="textarea" limit={8000}>Description *</FormLabel>
             <SpellcheckInput
               richText
@@ -169,7 +184,7 @@ export default function CreateTicketModal({
               maxLength={8000}
               required
             />
-          </label>
+          </div>
           <div className="company-form__field support-create-attach">
             <FormLabel>Attachments</FormLabel>
             <input

@@ -19,7 +19,7 @@ import { enforceMasterCloneOnCreate } from '../../lib/masterClone.js'
 import { buildVendorsTemplate } from '../../lib/vendorBulkService.js'
 import { bufferFromBase64Upload } from '../../lib/excelTemplate.js'
 import { enqueueOrRunBulkImport, sendBulkImportResponse, wantsSyncImport } from '../../lib/bulkImportEnqueue.js'
-import { parseListControls, sendCsv } from '../../lib/listQuery.js'
+import { parseListControls, sendExcel } from '../../lib/listQuery.js'
 
 const router = Router()
 const canReadVendors = requireModulePermission('vendors', 'read')
@@ -69,7 +69,7 @@ router.get('/', canPickVendors, async (req, res) => {
       picker,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'vendors.csv', rows.items || rows || [], [
+      await sendExcel(res, 'vendors.xlsx', rows.items || rows || [], [
         { label: 'Vendor ID', value: (row) => row.vendor_code },
         { label: 'Name', value: (row) => row.name },
         { label: 'Contact person', value: (row) => row.contact_person },

@@ -48,11 +48,7 @@ function equipmentLabel(plan) {
 }
 
 function checklistLabel(plan) {
-  const name = plan?.checklist_template?.name
-  if (!name) return '—'
-  return plan.checklist_template?.version
-    ? `${name} (v${plan.checklist_template.version})`
-    : name
+  return plan?.checklist_template?.name || '—'
 }
 
 function MetaItem({ label, children, wide = false }) {

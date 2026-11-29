@@ -1,8 +1,10 @@
 import OrderedFormLayout from '../forms/OrderedFormLayout'
 import { useFormLayout } from '../../hooks/useFormLayout'
+import { layoutForSections } from '../../lib/manualWorkOrderWizard'
 import { layoutForStages } from '../../lib/workOrderForms'
 import { isCloseoutSection } from '../../lib/formSkips'
 import { isPrimaryAssetPickerField } from '../../lib/formLayoutIds'
+import { gateBreakdownLayout } from '../../../../shared/workOrderReliabilityFields.js'
 
 /**
  * Process-stage layouts hide the Asset picker (create already captured the asset).
@@ -19,10 +21,15 @@ export default function WorkOrderProcessLayout({
   renderField,
   omitField,
   assetPicker = null,
+  // When set, breakdown times and hours show only for Breakdown job natures.
+  isBreakdown,
+  onlySectionIds = null,
 }) {
   const { layout, catalogFields, hasLayout, loading } = useFormLayout(formId, { fallbackToDefault: true })
   const includeUnstaged = Array.isArray(stages) && stages.includes('execution')
-  const staged = layoutForStages(layout, stages, { includeUnstaged })
+  const stagedAll = layoutForStages(layout, stages, { includeUnstaged })
+  const gated = isBreakdown === undefined ? stagedAll : gateBreakdownLayout(stagedAll, Boolean(isBreakdown))
+  const staged = onlySectionIds?.length ? layoutForSections(gated, onlySectionIds) : gated
 
   if (loading) {
     return <p className="wo-permit__hint">Loading form…</p>

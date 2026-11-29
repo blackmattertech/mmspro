@@ -27,6 +27,7 @@ import {
 } from '../../lib/api-pm'
 import PageBack from '../../components/shared/PageBack'
 import EditIcon from '../../components/ui/EditIcon'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import TrashIcon from '../../components/ui/TrashIcon'
 import GooToggle from '../../components/ui/GooToggle'
 import SpellcheckInput from '../../components/shared/SpellcheckInput'
@@ -829,16 +830,16 @@ export default function OthersChecklistBuilder() {
                     </label>
                     <label className="company-form__field">
                       <span className="company-form__label">Field type *</span>
-                      <select
-                        className="company-form__input"
+                      <FilterableSelect
+                        className="company-form__input--select"
                         value={fieldDraft.presetId}
-                        onChange={(e) => applyPreset(e.target.value)}
+                        onChange={applyPreset}
+                        options={CHECKLIST_FIELD_PRESETS}
+                        getOptionValue={(preset) => preset.id}
+                        getOptionLabel={(preset) => preset.label}
                         disabled={busy}
-                      >
-                        {CHECKLIST_FIELD_PRESETS.map((preset) => (
-                          <option key={preset.id} value={preset.id}>{preset.label}</option>
-                        ))}
-                      </select>
+                        allowEmpty={false}
+                      />
                     </label>
                     <label className="company-form__field company-form__check">
                       <input

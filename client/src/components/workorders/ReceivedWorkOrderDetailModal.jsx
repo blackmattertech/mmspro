@@ -13,6 +13,7 @@ import SaveAsTemplateButton from '../templates/SaveAsTemplateButton'
 import EmployeeAvatar from '../company/EmployeeAvatar'
 import PersonChip from '../shared/PersonChip'
 import WorkOrderAssignmentActions from './WorkOrderAssignmentActions'
+import WorkOrderSectionJourney from './WorkOrderSectionJourney'
 import { formatDisplayDateTime } from '../../lib/displayDate'
 
 const WorkOrderLifecyclePanel = lazy(() => import('./WorkOrderLifecyclePanel'))
@@ -294,37 +295,45 @@ export default function ReceivedWorkOrderDetailModal({
                 <p className="wo-received-detail__summary">{view.summary}</p>
               )}
 
-              {workRequest ? (
-                <WorkRequestFormSections workRequest={workRequest} />
-              ) : null}
-
-              {view.assignment_actions && (
-                <WorkOrderAssignmentActions detail={view} onUpdated={handleUpdated} />
-              )}
-
-              <Suspense fallback={<div className="loading">Loading workflow…</div>}>
-                <WorkOrderLifecyclePanel
-                  key={view.id}
-                  detail={view}
-                  onUpdated={handleUpdated}
-                  hideHeader={Boolean(workRequest)}
-                  hideWorkRequestForm={Boolean(workRequest)}
-                />
-              </Suspense>
-
-              {sections.map((section) => (
-                <section key={section.id} className="wo-received-detail__section">
-                  <h3>{section.name}</h3>
-                  <dl className="wo-received-detail__fields">
-                    {section.fields.map((field) => (
-                      <div key={field.id} className="wo-received-detail__field">
-                        <dt>{field.name}</dt>
-                        <dd><FieldValue field={field} /></dd>
-                      </div>
-                    ))}
-                  </dl>
-                </section>
-              ))}
+              <WorkOrderSectionJourney
+                key={view.id}
+                includeRequest={Boolean(workRequest)}
+                sourceType={view.source_type}
+                status={view.status}
+                isBreakdown={Boolean(view.is_breakdown)}
+                showAssignment={Boolean(view.assignment_actions)}
+                extraSections={sections}
+                renderRequest={({ sectionIds }) => (
+                  <WorkRequestFormSections workRequest={workRequest} onlySectionIds={sectionIds} />
+                )}
+                renderAssignment={() => (
+                  <WorkOrderAssignmentActions detail={view} onUpdated={handleUpdated} />
+                )}
+                renderProcess={({ onlySectionIds, hideRepeatedProcessHeader }) => (
+                  <Suspense fallback={<div className="loading">Loading workflow…</div>}>
+                    <WorkOrderLifecyclePanel
+                      detail={view}
+                      onUpdated={handleUpdated}
+                      hideHeader={Boolean(workRequest) || hideRepeatedProcessHeader}
+                      hideWorkRequestForm={Boolean(workRequest)}
+                      onlySectionIds={onlySectionIds}
+                    />
+                  </Suspense>
+                )}
+                renderExtra={(section) => (
+                  <section className="wo-received-detail__section">
+                    <h3>{section.name}</h3>
+                    <dl className="wo-received-detail__fields">
+                      {section.fields.map((field) => (
+                        <div key={field.id} className="wo-received-detail__field">
+                          <dt>{field.name}</dt>
+                          <dd><FieldValue field={field} /></dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                )}
+              />
             </div>
           )}
         </div>

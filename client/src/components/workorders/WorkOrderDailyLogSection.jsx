@@ -186,7 +186,7 @@ export default function WorkOrderDailyLogSection({ detail, onUpdated, canEdit: c
                 </span>
               </div>
 
-              <label className="company-form__field">
+              <div className="company-form__field">
                 <span className="company-form__label">Work done today</span>
                 <SpellcheckInput
                   richText
@@ -198,7 +198,7 @@ export default function WorkOrderDailyLogSection({ detail, onUpdated, canEdit: c
                   onChange={(e) => setDraftField('work_done', e.target.value)}
                   placeholder="Describe the work performed this day"
                 />
-              </label>
+              </div>
 
               <div className="company-form__grid">
                 <label className="company-form__field">
@@ -212,7 +212,7 @@ export default function WorkOrderDailyLogSection({ detail, onUpdated, canEdit: c
                     onChange={(e) => setDraftField('labour_count', e.target.value)}
                   />
                 </label>
-                <label className="company-form__field">
+                <div className="company-form__field">
                   <FormLabel fieldType="textarea" limit={maxLength('remarks')}>Remarks</FormLabel>
                   <SpellcheckInput
                     richText
@@ -223,7 +223,7 @@ export default function WorkOrderDailyLogSection({ detail, onUpdated, canEdit: c
                     onChange={(e) => setDraftField('remarks', e.target.value)}
                     maxLength={maxLength('remarks')}
                   />
-                </label>
+                </div>
               </div>
 
               <div className="company-form__field">

@@ -4,19 +4,14 @@ import {
   WORK_ORDER_MODULE_KEYS,
   WORK_REQUEST_MODULE_KEYS,
   REPORT_MODULE_KEYS,
-} from '../lib/accessModules'
-import { isProductModuleEnabled, productIdForPermissionKey } from '../lib/orgModules'
-import { WORK_REQUEST_TABS } from './workRequests'
-import { WORK_ORDER_TABS, isWorkOrdersNavPath } from './workOrders'
-import { WARRANTY_TABS } from './warranty'
+} from '../lib/accessModules.js'
+import { isProductModuleEnabled, productIdForPermissionKey } from '../lib/orgModules.js'
+import { WORK_REQUEST_TABS } from './workRequests.js'
+import { WORK_ORDER_TABS, isWorkOrdersNavPath } from './workOrders.js'
+import { WARRANTY_TABS } from './warranty.js'
 
 export function isMastersNavPath(pathname) {
-  if (!/\/masters(?:\/|$)/.test(pathname || '')) return false
-  return !/\/masters\/equipment(?:\/|$)/.test(pathname || '')
-}
-
-export function isAssetsNavPath(pathname) {
-  return /\/(?:masters\/equipment|scan\/equipment)(?:\/|$)/.test(pathname || '')
+  return /\/(?:masters|scan\/equipment)(?:\/|$)/.test(pathname || '')
 }
 
 export const MASTERS_HUB_ITEMS = [
@@ -29,6 +24,16 @@ export const MASTERS_HUB_ITEMS = [
     moduleKey: 'company',
     icon: 'buildings',
     altModuleKeys: ['locations', 'departments', 'employees'],
+  },
+  {
+    id: 'equipment',
+    label: 'Assets',
+    title: 'Assets',
+    description: 'Equipment records and the areas they belong to.',
+    segment: 'masters/equipment',
+    moduleKey: 'equipment',
+    icon: 'washer',
+    altModuleKeys: ['areas'],
   },
   {
     id: 'work_centers',
@@ -88,6 +93,8 @@ export const MASTERS_HUB_ITEMS = [
 
 export const MASTER_HUB_MODULE_KEYS = [
   ...COMPANY_PAGE_MODULE_KEYS,
+  'equipment',
+  'areas',
   'work_centers',
   'uoms',
   'assets',
@@ -102,15 +109,6 @@ const APP_SEGMENTS = [
     segment: 'dashboard',
     icon: 'home',
     moduleKey: 'dashboard',
-  },
-  {
-    id: 'equipment',
-    label: 'Assets',
-    segment: 'masters/equipment',
-    icon: 'washer',
-    moduleKey: 'equipment',
-    altModuleKeys: ['areas'],
-    isPathActive: isAssetsNavPath,
   },
   {
     id: 'calendar',
@@ -149,6 +147,13 @@ const APP_SEGMENTS = [
     segment: 'logbook',
     icon: 'logbook',
     moduleKey: 'logbook',
+  },
+  {
+    id: 'reliability-analysis',
+    label: 'Reliability Analysis',
+    segment: 'reliability-analysis',
+    icon: 'reliability',
+    moduleKey: 'reliability',
   },
   {
     id: 'tasks-followups',
@@ -230,8 +235,6 @@ const APP_SEGMENTS = [
       { label: 'Roles & Access', segment: 'configuration/roles', moduleKey: 'roles_access', icon: 'key' },
       { label: 'Approvals', segment: 'configuration/approvals', moduleKey: 'approvals', icon: 'userCheck' },
       { label: 'Settings', segment: 'configuration/settings', moduleKey: 'settings', icon: 'settings' },
-      { label: 'Import', segment: 'configuration/import', moduleKey: 'import', icon: 'upload' },
-      { label: 'Export', segment: 'configuration/export', moduleKey: 'export', icon: 'download' },
     ],
   },
 ]
@@ -261,6 +264,7 @@ export function moduleKeyForPath(pathname, orgSlug) {
   if (rest.startsWith('work-orders/assigned')) return 'work_orders_assigned'
   if (rest.startsWith('work-orders/scheduled')) return 'work_orders_scheduled'
   if (rest.startsWith('logbook')) return 'logbook'
+  if (rest.startsWith('reliability-analysis')) return 'reliability'
   if (rest.startsWith('work-orders/manual')) return 'work_orders_manual'
   if (rest.startsWith('work-orders')) return 'work_orders'
   if (rest.startsWith('calendar')) return 'calendar'
@@ -278,8 +282,6 @@ export function moduleKeyForPath(pathname, orgSlug) {
   if (rest.startsWith('configuration/roles')) return 'roles_access'
   if (rest.startsWith('configuration/approvals')) return 'approvals'
   if (rest.startsWith('configuration/settings')) return 'settings'
-  if (rest.startsWith('configuration/import')) return 'import'
-  if (rest.startsWith('configuration/export')) return 'export'
   if (rest.startsWith('configuration')) return 'settings'
   if (rest.startsWith('masters')) return 'company'
   return null

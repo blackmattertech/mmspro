@@ -69,3 +69,10 @@ export function firstFutureDateMessage(fields, now = new Date()) {
 export function formatLocalDateTimeValue(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
+
+/** True when the calendar day `YYYY-MM-DD` is earlier than `minDate` (same format). Empty minDate never blocks. */
+export function isBeforeMinDate(day, minDate) {
+  const min = String(minDate || '').slice(0, 10)
+  if (!min) return false
+  return String(day || '').slice(0, 10) < min
+}

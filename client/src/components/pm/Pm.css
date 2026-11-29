@@ -725,16 +725,6 @@ button.wo-page__tab {
   padding: 12px 20px 0;
 }
 
-.pm-checklist-sheet__version {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-gray-blue);
-  padding: 2px 8px;
-  border: 1px solid #e6e8ee;
-  border-radius: 999px;
-  background: #f8fafc;
-}
-
 .pm-checklist-sheet__captured {
   font-size: 12px;
   font-weight: 600;

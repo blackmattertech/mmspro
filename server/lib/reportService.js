@@ -1720,7 +1720,7 @@ async function buildWarrantyReport(orgId, filters, now) {
   const warranties = await fetchAllPages(() => {
     let query = supabaseAdmin
       .from('warranties')
-      .select('id, serial_number, make, vendor, purchase_date, warranty_start, warranty_end, warranty_period_months, po_number, invoice_number, contact_name, contact_phone, contact_email, created_at')
+      .select('id, serial_number, make, vendor, warranty_start, warranty_end, warranty_period_months, po_number, invoice_number, contact_name, contact_phone, contact_email, created_at')
       .eq('org_id', orgId)
     if (filters.dateFrom) query = query.gte('created_at', `${filters.dateFrom}T00:00:00.000Z`)
     if (filters.dateTo) query = query.lte('created_at', `${filters.dateTo}T23:59:59.999Z`)
@@ -1729,16 +1729,13 @@ async function buildWarrantyReport(orgId, filters, now) {
 
   const rows = warranties.map((row) => {
     const end = row.warranty_end ? new Date(row.warranty_end) : null
-    let status = 'Active'
-    if (end && !Number.isNaN(end.getTime())) {
-      status = end < now ? 'Expired' : 'Active'
-    }
+    const hasEnd = end && !Number.isNaN(end.getTime())
+    const status = hasEnd && end >= now ? 'Active' : 'Out of warranty'
     return {
       id: row.id,
       serial_number: row.serial_number || '',
       make: row.make || '',
       vendor: row.vendor || '',
-      purchase_date: row.purchase_date || '',
       warranty_start: row.warranty_start || '',
       warranty_end: row.warranty_end || '',
       warranty_period_months: row.warranty_period_months ?? '',
@@ -1768,7 +1765,7 @@ async function buildWarrantyReport(orgId, filters, now) {
     kpis: [
       { key: 'total', label: 'Warranties', value: rows.length },
       { key: 'open', label: 'Active', value: rows.filter((row) => row.status === 'Active').length },
-      { key: 'overdue', label: 'Expired', value: rows.filter((row) => row.status === 'Expired').length },
+      { key: 'overdue', label: 'Out of warranty', value: rows.filter((row) => row.status === 'Out of warranty').length },
     ],
   }
 }

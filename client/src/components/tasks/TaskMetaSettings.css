@@ -289,8 +289,9 @@
   gap: 10px;
 }
 
-.task-meta-edit-modal__icon-row select {
+.task-meta-edit-modal__icon-row .task-meta-edit-modal__icon-select {
   flex: 1;
+  min-width: 0;
 }
 
 .task-meta-edit-modal__icon-preview {

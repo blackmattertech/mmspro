@@ -1,6 +1,7 @@
 /**
  * Pure tab-visibility rules for Work Orders.
- * All / Unassigned = Order To department (+ location-head override).
+ * All / Unassigned = Order To department (+ location-head / org-admin override).
+ * Unassigned additionally excludes draft and terminal statuses (completed, verified, closed).
  * Assigned to Me = assignee junction.
  * Manual = source_type manual AND created_by me AND I am an assignee.
  * Order From / requester alone never grants Work Orders visibility.
@@ -9,10 +10,28 @@
 import { employeeMatchesDepartmentAssignment } from './workOrderAssignmentActions.js'
 import { isScheduledWorkOrder, MANUAL_WO_SOURCE } from './workOrderOrigin.js'
 
-/** Order To dept match or location head of assigned location. */
-export function isInOrderToTabScope(employee, workOrder, { isLocationHead = false } = {}) {
-  if (!employee || !workOrder) return false
+export const UNASSIGNED_EXCLUDED_STATUSES = new Set([
+  'draft',
+  'completed',
+  'verified',
+  'closed',
+])
+
+export function isExcludedFromUnassignedTab(status) {
+  if (!status) return false
+  return UNASSIGNED_EXCLUDED_STATUSES.has(String(status).trim().toLowerCase())
+}
+
+/** Order To dept match, location head of assigned location, or org admin. */
+export function isInOrderToTabScope(
+  employee,
+  workOrder,
+  { isLocationHead = false, isOrgAdmin = false } = {},
+) {
+  if (!workOrder) return false
   if (isScheduledWorkOrder(workOrder)) return false
+  if (isOrgAdmin) return true
+  if (!employee) return false
   if (employeeMatchesDepartmentAssignment(employee, workOrder)) return true
   if (
     isLocationHead
@@ -26,11 +45,17 @@ export function isInOrderToTabScope(employee, workOrder, { isLocationHead = fals
 }
 
 export function appearsOnAllWorkOrdersTab(employee, workOrder, opts = {}) {
+  if (workOrder?.status === 'draft') return false
   return isInOrderToTabScope(employee, workOrder, opts)
 }
 
-export function appearsOnUnassignedTab(employee, workOrder, { isLocationHead = false, assigneeCount = 0 } = {}) {
-  if (!isInOrderToTabScope(employee, workOrder, { isLocationHead })) return false
+export function appearsOnUnassignedTab(
+  employee,
+  workOrder,
+  { isLocationHead = false, isOrgAdmin = false, assigneeCount = 0 } = {},
+) {
+  if (!isInOrderToTabScope(employee, workOrder, { isLocationHead, isOrgAdmin })) return false
+  if (isExcludedFromUnassignedTab(workOrder?.status)) return false
   return Number(assigneeCount) === 0
 }
 
@@ -48,12 +73,16 @@ export function appearsOnManualTab(employee, workOrder, { profileId, assigneeEmp
 }
 
 /** True when the only relationship is requester/creator (Order From path) — not a WO tab grant. */
-export function isRequesterOnlyRelationship(workOrder, profileId, { assigneeEmployeeIds = [], employee = null, isLocationHead = false } = {}) {
+export function isRequesterOnlyRelationship(
+  workOrder,
+  profileId,
+  { assigneeEmployeeIds = [], employee = null, isLocationHead = false, isOrgAdmin = false } = {},
+) {
   if (!profileId || !workOrder) return false
   const isRequesterOrCreator = workOrder.created_by === profileId || workOrder.requester_id === profileId
   if (!isRequesterOrCreator) return false
   if (appearsOnAssignedToMeTab(employee, workOrder, { assigneeEmployeeIds })) return false
-  if (appearsOnAllWorkOrdersTab(employee, workOrder, { isLocationHead })) return false
+  if (appearsOnAllWorkOrdersTab(employee, workOrder, { isLocationHead, isOrgAdmin })) return false
   if (appearsOnManualTab(employee, workOrder, { profileId, assigneeEmployeeIds })) return false
   return true
 }

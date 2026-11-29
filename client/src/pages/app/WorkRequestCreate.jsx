@@ -44,7 +44,10 @@ import ChecklistOptIn from '../../components/forms/ChecklistOptIn'
 import { findLayoutField, layoutHasSection, shouldRequire, systemId, parseLayoutId } from '../../lib/formLayoutIds'
 import { listMissingRequiredLayoutFields, splitBoundValues } from '../../lib/formFieldSources'
 import { useMandatoryFieldAlert } from '../../hooks/useMandatoryFieldAlert'
-import { readFieldValue } from '../../lib/manualWorkOrderWizard'
+import {
+  resolveWorkRequestFormValues,
+  seedWorkRequestLayoutValues,
+} from '../../lib/workRequestFormValues'
 import { layoutHasOptionRules, isInterDepartmentRequestType, isSameDepartmentRequestType } from '../../lib/formOptionRules'
 import { REQUEST_TYPE_OPTIONS } from '../../lib/systemFieldFallback'
 import { layoutRequiresChecklist } from '../../lib/formSkips'
@@ -59,25 +62,15 @@ import {
   WORK_REQUEST_CLONE_UNIQUE_KEYS,
 } from '../../lib/workRecordClone'
 import { applyRecordTemplate } from '../../lib/api-record-templates'
+import { assetBelongsToDepartment } from '../../lib/workRequestAssetPicker'
 import {
   filesFromTemplateAttachments,
   readTemplateFromId,
   templateAssetFieldValues,
+  templateOrderToId,
   templateNavState,
 } from '../../lib/recordTemplates'
 import TemplatesButton from '../../components/templates/TemplatesButton'
-
-function selectedLayoutPriority(layout, values, fallback) {
-  for (const field of layout?.fields || []) {
-    const parsed = parseLayoutId(field?.id)
-    const key = field?.bindKey || (parsed.kind === 'system' ? parsed.value : '')
-    const label = String(field?.label || '').toLowerCase().replace(/[^a-z0-9]+/g, '')
-    if (key !== 'priority' && label !== 'priority' && label !== 'jobpriority') continue
-    const text = String(values?.[field.id] ?? '').trim().toLowerCase()
-    if (text === 'high' || text === 'medium' || text === 'low') return text
-  }
-  return fallback
-}
 
 function routingFieldValues(layout, { requestType, orderFromId, orderToId }) {
   const patch = {}
@@ -115,6 +108,7 @@ function WorkRequestFormActions({
   onCancel,
   onSaveDraft,
   isEdit = false,
+  editingSubmitted = false,
   formId = 'wr-create-form',
   className = '',
 }) {
@@ -128,21 +122,25 @@ function WorkRequestFormActions({
       >
         Cancel
       </button>
-      <button
-        type="button"
-        className="company-btn company-btn--secondary wr-form__btn--draft"
-        onClick={onSaveDraft}
-        disabled={saving || !canSaveDraft}
-      >
-        {saving && saveMode === 'draft' ? 'Saving…' : (isEdit ? 'Save draft' : 'Save as Draft')}
-      </button>
+      {!editingSubmitted && (
+        <button
+          type="button"
+          className="company-btn company-btn--secondary wr-form__btn--draft"
+          onClick={onSaveDraft}
+          disabled={saving || !canSaveDraft}
+        >
+          {saving && saveMode === 'draft' ? 'Saving…' : (isEdit ? 'Save draft' : 'Save as Draft')}
+        </button>
+      )}
       <button
         type="submit"
         form={formId}
         className="company-btn company-btn--primary"
         disabled={saving || !canSubmitAssets}
       >
-        {saving && saveMode === 'submit' ? 'Submitting…' : (isEdit ? 'Submit work request' : 'Submit')}
+        {saving && saveMode === 'submit'
+          ? (editingSubmitted ? 'Saving…' : 'Submitting…')
+          : (editingSubmitted ? 'Save changes' : (isEdit ? 'Submit work request' : 'Submit'))}
       </button>
     </div>
   )
@@ -152,11 +150,16 @@ export default function WorkRequestCreate() {
   const navigate = useNavigate()
   const { requestId: editRequestId } = useParams()
   const isEdit = Boolean(editRequestId)
+  // A submitted request being edited before any technician is assigned.
+  const [editingSubmitted, setEditingSubmitted] = useState(false)
+  const [routingLocked, setRoutingLocked] = useState(false)
   const location = useLocation()
   // Set by the Duplicate action on a work request list.
   const cloneFromId = isEdit ? '' : readCloneFromId(location)
   const templateFromId = isEdit ? '' : readTemplateFromId(location)
   const [cloneSource, setCloneSource] = useState(null)
+  const [loadedRecord, setLoadedRecord] = useState(null)
+  const seededLayoutRecordRef = useRef(null)
   const [searchParams] = useSearchParams()
   const prefillEquipmentId = (cloneFromId || templateFromId) ? '' : (searchParams.get('equipment_id') || '')
   const { org } = useOrg()
@@ -212,9 +215,39 @@ export default function WorkRequestCreate() {
 
   const maintenanceSchema = ctx?.maintenance_form_schema || { sections: [] }
   const jobNatureOptions = ctx?.job_natures || []
-  const isBreakdown = String(jobNature || '').trim().toLowerCase() === 'breakdown'
   // useFormLayout already runs normalizeAssetLayout
   const effectiveLayout = layout
+  const resolvedFields = useMemo(
+    () => resolveWorkRequestFormValues({
+      hasLayout,
+      layout: effectiveLayout || layout,
+      layoutValues: extras.values,
+      stateValues: {
+        shortDescription,
+        problem,
+        jobNature,
+        priority,
+        remarks,
+      },
+    }),
+    [hasLayout, effectiveLayout, layout, extras.values, shortDescription, problem, jobNature, priority, remarks],
+  )
+  const isBreakdown = resolvedFields.is_breakdown
+
+  useEffect(() => {
+    if (!loadedRecord?.id || !hasLayout || !effectiveLayout || extras.loading) return
+    if (seededLayoutRecordRef.current === loadedRecord.id) return
+    seededLayoutRecordRef.current = loadedRecord.id
+    const patch = seedWorkRequestLayoutValues({
+      hasLayout,
+      layout: effectiveLayout,
+      layoutValues: extras.values,
+      record: loadedRecord,
+    })
+    if (Object.keys(patch).length) {
+      extras.setValues((prev) => ({ ...patch, ...(prev || {}) }))
+    }
+  }, [loadedRecord, hasLayout, effectiveLayout, extras.loading, extras.values, extras.setValues])
 
   useEffect(() => {
     if (isBreakdown) return
@@ -225,9 +258,9 @@ export default function WorkRequestCreate() {
 
   const goBack = useCallback(() => {
     if (org?.slug) {
-      navigate(orgPath(org.slug, isEdit ? 'work-request/drafts' : 'work-request/my'))
+      navigate(orgPath(org.slug, isEdit && !editingSubmitted ? 'work-request/drafts' : 'work-request/my'))
     }
-  }, [navigate, org?.slug, isEdit])
+  }, [navigate, org?.slug, isEdit, editingSubmitted])
 
   useEffect(() => {
     let cancelled = false
@@ -242,16 +275,23 @@ export default function WorkRequestCreate() {
         if (editRequestId) {
           const draft = await getWorkRequest(editRequestId)
           if (cancelled) return
-          if (draft?.status !== 'draft') {
-            throw new Error('Only draft work requests can be edited.')
-          }
-          if (!draft.can_edit_draft) {
+          const isDraftRecord = draft?.status === 'draft'
+          if (isDraftRecord && !draft.can_edit_draft) {
             throw new Error('You do not have permission to edit this draft.')
           }
+          if (!isDraftRecord && !draft?.can_edit_request) {
+            throw new Error('This work request can no longer be edited. A technician may already be assigned.')
+          }
+          setEditingSubmitted(!isDraftRecord)
+          setRoutingLocked(!isDraftRecord && Boolean(draft.manual_work_order_id))
+          setLoadedRecord(draft)
+          const draftToId = draft.order_to_department_id || draft.order_to?.id || ''
+          const draftEqId = draft.equipment_id || draft.equipment?.id || ''
           setRequestType(draft.request_type || 'inter_department')
           setOrderFromId(draft.order_from_department_id || draft.order_from?.id || '')
-          setOrderToId(draft.order_to_department_id || draft.order_to?.id || '')
-          setEquipmentId(draft.equipment_id || draft.equipment?.id || '')
+          setOrderToId(draftToId)
+          assetOriginRef.current = draftEqId ? { equipmentId: draftEqId, departmentId: draftToId } : null
+          setEquipmentId(draftEqId)
           setShortDescription(draft.short_description || '')
           setProblem(draft.problem_description || '')
           setJobNature(draft.job_nature || '')
@@ -271,17 +311,21 @@ export default function WorkRequestCreate() {
           const source = await getWorkRequest(cloneFromId)
           if (cancelled) return
           setCloneSource(source)
+          setLoadedRecord(source)
           const defaultFromId = data.order_from_department?.id || data.employee?.department_id || ''
+          const sourceToId = source.order_to_department_id || source.order_to?.id || ''
+          const sourceEqId = source.equipment_id || source.equipment?.id || ''
           setOrderFromId(
             data.order_from_selectable
               ? (source.order_from_department_id || source.order_from?.id || defaultFromId)
               : defaultFromId,
           )
           setRequestType(source.request_type || 'inter_department')
-          setOrderToId(source.order_to_department_id || source.order_to?.id || '')
+          setOrderToId(sourceToId)
           setAssetFieldValues({})
           setPinnedEquipment(null)
-          setEquipmentId(source.equipment_id || source.equipment?.id || '')
+          assetOriginRef.current = sourceEqId ? { equipmentId: sourceEqId, departmentId: sourceToId } : null
+          setEquipmentId(sourceEqId)
           setShortDescription(source.short_description || '')
           setProblem(source.problem_description || '')
           setJobNature(source.job_nature || '')
@@ -307,11 +351,20 @@ export default function WorkRequestCreate() {
               : defaultFromId,
           )
           setRequestType(payload.request_type || 'inter_department')
-          setOrderToId(payload.order_to_department_id || '')
+          const templateEquipment = payload.equipment_id
+            ? await getEquipment(payload.equipment_id).catch(() => null)
+            : null
+          if (cancelled) return
+          const templateOrderTo = templateOrderToId(payload, templateEquipment)
+          setOrderToId(templateOrderTo)
           // Equipment Location and the other asset levels come from the asset itself.
           setAssetFieldValues(templateAssetFieldValues(payload))
           setPinnedEquipment(null)
           setEquipmentId(payload.equipment_id || '')
+          assetOriginRef.current = {
+            equipmentId: payload.equipment_id || '',
+            departmentId: templateOrderTo,
+          }
           setShortDescription(payload.short_description || '')
           setProblem(payload.problem_description || '')
           setJobNature(payload.job_nature || '')
@@ -500,11 +553,14 @@ export default function WorkRequestCreate() {
   }, [pinnedEquipment, ctx, orderFromId])
 
   const previousOrderToId = useRef('')
+  // Department the current asset was chosen for (template or picker).
+  const assetOriginRef = useRef(null)
 
   useEffect(() => {
     const previous = previousOrderToId.current
     previousOrderToId.current = orderToId
     if (!previous || previous === orderToId) return
+    if (assetBelongsToDepartment(assetOriginRef.current, equipmentId, orderToId)) return
     setAssetFieldValues({})
     setEquipmentId('')
     setPinnedEquipment(null)
@@ -552,10 +608,23 @@ export default function WorkRequestCreate() {
 
   const persist = useCallback(
     async (saveAs) => {
+      const formLayout = effectiveLayout || layout
+      const currentFields = resolveWorkRequestFormValues({
+        hasLayout,
+        layout: formLayout,
+        layoutValues: extras.values,
+        stateValues: {
+          shortDescription,
+          problem,
+          jobNature,
+          priority,
+          remarks,
+        },
+      })
       const { native, extras: extraValues } = splitBoundValues(
         'work_request.create',
         extras.values,
-        effectiveLayout || layout,
+        formLayout,
       )
       const fromId = effectiveOrderFromId || native.order_from_department_id || null
       const toId = orderToId || native.order_to_department_id || null
@@ -565,53 +634,51 @@ export default function WorkRequestCreate() {
           return
         }
         const limitError = firstCharacterLimitMessage([
-          { key: 'short_description', label: 'Short description', value: shortDescription },
-          { key: 'problem_description', label: 'Detailed description', value: problem },
-          { key: 'remarks', label: 'Remark', value: remarks },
+          { key: 'short_description', label: 'Short description', value: currentFields.short_description },
+          { key: 'problem_description', label: 'Detailed description', value: currentFields.problem_description },
+          { key: 'remarks', label: 'Remark', value: currentFields.remarks },
         ], maxLength)
         if (limitError) {
           setError(limitError)
           return
         }
         if (hasLayout) {
-          const missing = listMissingRequiredLayoutFields(effectiveLayout || layout, {
+          const missing = listMissingRequiredLayoutFields(formLayout, {
             systemValues: {
               request_type: requestType,
               order_from_department_id: fromId,
               order_to_department_id: toId,
               asset_picker: equipmentId || native.equipment_id,
-              short_description: shortDescription,
-              problem_description: problem,
-              job_nature: jobNature,
-              priority,
-              remarks,
+              short_description: currentFields.short_description,
+              problem_description: currentFields.problem_description,
+              job_nature: currentFields.job_nature,
+              priority: currentFields.priority,
+              remarks: currentFields.remarks,
               attachments: attachmentFiles,
-              breakdown: isBreakdown ? maintenanceFieldValues : true,
+              breakdown: currentFields.is_breakdown ? maintenanceFieldValues : true,
             },
             masterValues: extras.values,
             catalogValues: extras.values,
           })
           if (missing.length) {
-            const message = showMissing(missing)
-            setError(message)
+            showMissing(missing)
             return
           }
-          const groupErrors = validateRepeatableGroups(effectiveLayout || layout, extras.values, {
+          const groupErrors = validateRepeatableGroups(formLayout, extras.values, {
             actors: formActors,
           })
           if (groupErrors.length) {
-            setError(groupErrors[0])
+            setError(groupErrors.join('\n'))
             return
           }
         } else {
           const fallbackMissing = []
-          if (!shortDescription.trim()) fallbackMissing.push({ id: 'short_description', label: 'Short description' })
-          if (!problem.trim()) fallbackMissing.push({ id: 'problem_description', label: 'Detailed description' })
-          if (jobNatureOptions.length && !jobNature) fallbackMissing.push({ id: 'job_nature', label: 'Job nature' })
+          if (!currentFields.short_description) fallbackMissing.push({ id: 'short_description', label: 'Short description' })
+          if (!currentFields.problem_description) fallbackMissing.push({ id: 'problem_description', label: 'Detailed description' })
+          if (jobNatureOptions.length && !currentFields.job_nature) fallbackMissing.push({ id: 'job_nature', label: 'Job nature' })
           if (!equipmentId) fallbackMissing.push({ id: 'asset_picker', label: 'Asset' })
           if (fallbackMissing.length) {
-            const message = showMissing(fallbackMissing)
-            setError(message)
+            showMissing(fallbackMissing)
             return
           }
         }
@@ -621,50 +688,39 @@ export default function WorkRequestCreate() {
         }
         const missingBreakdown = missingRequiredBreakdownFields(
           maintenanceSchema,
-          isBreakdown,
+          currentFields.is_breakdown,
           maintenanceFieldValues,
         )
         if ((!hasLayout || isVisible('breakdown')) && missingBreakdown.length) {
-          const message = showMissing(
+          showMissing(
             missingBreakdown.map((label) => ({ id: label, label: `Breakdown: ${label}` })),
           )
-          setError(message)
           return
         }
       }
       if (!hasLayout) {
         if (!orderToId) {
-          const message = showMissing([{ id: 'order_to_department_id', label: 'Order to' }])
-          setError(message)
+          showMissing([{ id: 'order_to_department_id', label: 'Order to' }])
           return
         }
         if (!effectiveOrderFromId) {
-          const message = showMissing([{ id: 'order_from_department_id', label: 'Order from' }])
-          setError(message)
+          showMissing([{ id: 'order_from_department_id', label: 'Order from' }])
           return
         }
       }
       clearMandatoryHighlight()
       if (cloneSource) {
-        const cloneLayout = effectiveLayout || layout
         const cloneCheck = checkCloneChanged({
           source: cloneSource,
           next: {
-            short_description: String(shortDescription || readFieldValue(cloneLayout, extras.values, [
-              'short_description',
-              'shortdescription',
-            ]) || '').trim(),
-            problem_description: String(problem || readFieldValue(cloneLayout, extras.values, [
-              'problem_description',
-              'detaileddescription',
-              'problemdetaileddescription',
-            ]) || '').trim(),
+            short_description: currentFields.short_description,
+            problem_description: currentFields.problem_description,
             request_type: requestType || native.request_type || 'inter_department',
             order_to_department_id: toId,
             equipment_id: equipmentId || native.equipment_id || null,
-            job_nature: jobNature,
-            priority: selectedLayoutPriority(cloneLayout, extras.values, priority),
-            remarks,
+            job_nature: currentFields.job_nature,
+            priority: currentFields.priority,
+            remarks: currentFields.remarks,
             checklist_template_id: (checklistRequired || checklistOn) ? (checklistId || null) : null,
           },
           toComparable: toWorkRequestCloneComparable,
@@ -697,21 +753,14 @@ export default function WorkRequestCreate() {
           )
           uploaded.push(meta)
         }
-        const formLayout = effectiveLayout || layout
-        const layoutShort = String(readFieldValue(formLayout, extras.values, [
-          'short_description',
-          'shortdescription',
-        ]) || '').trim()
-        const layoutProblem = String(readFieldValue(formLayout, extras.values, [
-          'problem_description',
-          'detaileddescription',
-          'problemdetaileddescription',
-        ]) || '').trim()
         const payload = {
           ...buildPayload(saveAs, uploaded),
-          short_description: String(shortDescription || layoutShort).trim(),
-          problem_description: String(problem || layoutProblem).trim(),
-          priority: selectedLayoutPriority(formLayout, extras.values, priority),
+          short_description: currentFields.short_description,
+          problem_description: currentFields.problem_description,
+          job_nature: currentFields.job_nature || null,
+          is_breakdown: currentFields.is_breakdown,
+          priority: currentFields.priority,
+          remarks: currentFields.remarks,
           equipment_id: equipmentId || native.equipment_id || null,
           order_from_department_id: fromId,
           order_to_department_id: toId,
@@ -736,7 +785,7 @@ export default function WorkRequestCreate() {
         if (org?.slug) {
           const message = saveAs === 'draft'
             ? (isEdit ? 'Draft updated.' : 'Work request saved as draft.')
-            : 'Work request submitted successfully.'
+            : (editingSubmitted ? 'Work request updated.' : 'Work request submitted successfully.')
           notifyTabCountsChanged('work_requests')
           if (saveAs === 'submit') notifyTabCountsChanged('work_orders')
           const segment = saveAs === 'draft' ? 'work-request/drafts' : 'work-request/my'
@@ -757,6 +806,7 @@ export default function WorkRequestCreate() {
       buildPayload,
       cloneSource,
       editRequestId,
+      editingSubmitted,
       effectiveOrderFromId,
       equipmentId,
       extras,
@@ -818,6 +868,7 @@ export default function WorkRequestCreate() {
       onEquipmentIdChange={(id) => {
         clearInvalidField(field?.id || 'asset_picker')
         clearInvalidField('asset_picker')
+        assetOriginRef.current = { equipmentId: id, departmentId: orderToId }
         setEquipmentId(id)
       }}
       fieldValues={assetFieldValues}
@@ -917,7 +968,10 @@ export default function WorkRequestCreate() {
           <SpellcheckInput
             className="company-form__input"
             value={shortDescription}
-            onChange={(e) => setShortDescription(e.target.value)}
+            onChange={(e) => {
+              setError((prev) => (prev ? null : prev))
+              setShortDescription(e.target.value)
+            }}
             placeholder={SHORT_DESCRIPTION_HELP.placeholder}
             maxLength={maxLength('short_description')}
             required={required}
@@ -1030,6 +1084,12 @@ export default function WorkRequestCreate() {
   return (
     <>
       {error && <div className="wo-alert wo-alert--error" role="alert">{error}</div>}
+      {editingSubmitted && (
+        <p className="wo-permit__hint" role="note">
+          You can edit this request until a technician is assigned.
+          {routingLocked ? ' Order from, Order to and the checklist are fixed once the work order exists.' : ''}
+        </p>
+      )}
 
       <form id="wr-create-form" className="wo-form wr-create-form" onSubmit={handleSubmit}>
           {hasLayout ? (
@@ -1040,12 +1100,14 @@ export default function WorkRequestCreate() {
               catalogValues={extras.values}
               onCatalogChange={(id, value) => {
                 clearInvalidField(id)
+                setError((prev) => (prev ? null : prev))
                 extras.setFieldValue(id, value)
               }}
               masterValues={layoutMasterValues}
               invalidFieldIds={invalidFieldIds}
               onMasterChange={(id, value) => {
                 clearInvalidField(id)
+                setError((prev) => (prev ? null : prev))
                 const field = findLayoutField(effectiveLayout, id)
                 if (field?.bindKey === 'order_from_department_id' && !orderFromSelectable) return
                 extras.setFieldValue(id, value)
@@ -1198,7 +1260,10 @@ export default function WorkRequestCreate() {
                   <SpellcheckInput
                     className="company-form__input"
                     value={shortDescription}
-                    onChange={(e) => setShortDescription(e.target.value)}
+                    onChange={(e) => {
+                      setError((prev) => (prev ? null : prev))
+                      setShortDescription(e.target.value)
+                    }}
                     placeholder={SHORT_DESCRIPTION_HELP.placeholder}
                     maxLength={maxLength('short_description')}
                   />
@@ -1308,6 +1373,7 @@ export default function WorkRequestCreate() {
             canSaveDraft={canSaveDraft}
             canSubmitAssets={canSubmitAssets}
             isEdit={isEdit}
+            editingSubmitted={editingSubmitted}
             onCancel={goBack}
             onSaveDraft={handleSaveDraft}
             className="wr-form__actions--in-form"

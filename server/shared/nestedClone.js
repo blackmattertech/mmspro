@@ -19,7 +19,7 @@ const num = (value) => {
   return Number.isFinite(n) ? n : text(value)
 }
 
-/** Same rule as server/lib/orgStatusDefaults.js `slugifyStatusKey` (kept in sync by test). */
+/** Same rule as server/lib/orgStatusDefaults.js `slugifyStatusKey` (kept in sync by server/lib/nestedClone.test.js). */
 export function slugifyCloneKey(name) {
   return String(name || '')
     .trim()

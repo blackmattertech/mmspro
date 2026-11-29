@@ -15,8 +15,23 @@ import {
   previewEquipmentQrLabels,
 } from '../../lib/api-equipment'
 import { useConfirmDelete } from '../../hooks/useConfirmDelete'
+import FilterableSelect from '../ui/FilterableSelect'
 import '../company/CompanyShared.css'
 import './EquipmentQrLabels.css'
+
+const ALL_YES_NO_OPTIONS = [
+  { value: 'all', label: 'All' },
+  { value: 'yes', label: 'Yes' },
+  { value: 'no', label: 'No' },
+]
+const UNIT_OPTIONS = [
+  { value: 'mm', label: 'mm' },
+  { value: 'in', label: 'inch' },
+]
+const SORT_DIRECTION_OPTIONS = [
+  { value: 'asc', label: 'Ascending' },
+  { value: 'desc', label: 'Descending' },
+]
 
 const EMPTY_FILTERS = {
   location_ids: [],
@@ -285,6 +300,25 @@ export default function EquipmentQrLabelsDialog({
   const labelPresets = presets.filter((item) => item.group === 'label')
   const sheetPresets = presets.filter((item) => item.group !== 'label')
 
+  const buildSizeOptions = (labelGroupName, sheetGroupName) => [
+    ...labelPresets.map((item) => ({ value: item.id, label: item.label, group: labelGroupName })),
+    ...sheetPresets.map((item) => ({ value: item.id, label: item.label, group: sheetGroupName })),
+    ...sizes.map((item) => ({
+      value: item.id,
+      label: `${item.name} (${item.width_mm} × ${item.height_mm} mm)`,
+      group: 'Saved',
+    })),
+    ...(canSaveSizes ? [{ value: '__custom__', label: 'Custom size…', group: '' }] : []),
+  ]
+  const labelSizeOptions = buildSizeOptions('Label sizes', 'Sheets')
+  const paperSizeOptions = buildSizeOptions('Label printers', 'Paper')
+  const renderGroupedOption = (item) => (
+    <span className="qr-labels__option">
+      <span>{item.label}</span>
+      {item.group ? <span className="qr-labels__option-group">{item.group}</span> : null}
+    </span>
+  )
+
   const setFieldFilter = (fieldId, values) => {
     setFilters((current) => ({
       ...current,
@@ -459,27 +493,23 @@ export default function EquipmentQrLabelsDialog({
               />
               <label className="qr-labels__field">
                 <span className="company-form__label">Reading required</span>
-                <select
-                  className="company-form__input"
+                <FilterableSelect
+                  className="company-form__input--select"
                   value={filters.reading_required}
-                  onChange={(event) => setFilters((current) => ({ ...current, reading_required: event.target.value }))}
-                >
-                  <option value="all">All</option>
-                  <option value="yes">Yes</option>
-                  <option value="no">No</option>
-                </select>
+                  onChange={(next) => setFilters((current) => ({ ...current, reading_required: next }))}
+                  options={ALL_YES_NO_OPTIONS}
+                  allowEmpty={false}
+                />
               </label>
               <label className="qr-labels__field">
                 <span className="company-form__label">Active</span>
-                <select
-                  className="company-form__input"
+                <FilterableSelect
+                  className="company-form__input--select"
                   value={filters.active}
-                  onChange={(event) => setFilters((current) => ({ ...current, active: event.target.value }))}
-                >
-                  <option value="all">All</option>
-                  <option value="yes">Yes</option>
-                  <option value="no">No</option>
-                </select>
+                  onChange={(next) => setFilters((current) => ({ ...current, active: next }))}
+                  options={ALL_YES_NO_OPTIONS}
+                  allowEmpty={false}
+                />
               </label>
               {filterFields.map((field) => (
                 <ValueMultiSelect
@@ -528,11 +558,10 @@ export default function EquipmentQrLabelsDialog({
             <div className="qr-labels__paper-row">
             <label className="qr-labels__field">
               <span className="company-form__label">Label</span>
-              <select
-                className="company-form__input"
+              <FilterableSelect
+                className="company-form__input--select"
                 value={showCustom === 'label' ? '__custom__' : labelId}
-                onChange={(event) => {
-                  const next = event.target.value
+                onChange={(next) => {
                   if (next === '__custom__') {
                     setShowCustom('label')
                     return
@@ -540,30 +569,11 @@ export default function EquipmentQrLabelsDialog({
                   if (showCustom === 'label') setShowCustom('')
                   setLabelId(next)
                 }}
-              >
-                {labelPresets.length ? (
-                  <optgroup label="Label sizes">
-                    {labelPresets.map((item) => (
-                      <option key={item.id} value={item.id}>{item.label}</option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                <optgroup label="Sheets">
-                  {sheetPresets.map((item) => (
-                    <option key={item.id} value={item.id}>{item.label}</option>
-                  ))}
-                </optgroup>
-                {sizes.length ? (
-                  <optgroup label="Saved">
-                    {sizes.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} ({item.width_mm} × {item.height_mm} mm)
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {canSaveSizes ? <option value="__custom__">Custom size…</option> : null}
-              </select>
+                options={labelSizeOptions}
+                getOptionSearchLabel={(item) => `${item.label} ${item.group}`}
+                renderOption={renderGroupedOption}
+                allowEmpty={false}
+              />
             </label>
             <label className="qr-labels__field">
               <span className="company-form__label">Copies</span>
@@ -604,11 +614,10 @@ export default function EquipmentQrLabelsDialog({
             <p className="qr-labels__note">Labels keep their size and are placed on this paper. A label printer can use the same size as the label.</p>
             <label className="qr-labels__field">
               <span className="company-form__label">Paper</span>
-              <select
-                className="company-form__input"
+              <FilterableSelect
+                className="company-form__input--select"
                 value={showCustom === 'paper' ? '__custom__' : paperId}
-                onChange={(event) => {
-                  const next = event.target.value
+                onChange={(next) => {
                   if (next === '__custom__') {
                     setShowCustom('paper')
                     return
@@ -616,30 +625,11 @@ export default function EquipmentQrLabelsDialog({
                   if (showCustom === 'paper') setShowCustom('')
                   setPaperId(next)
                 }}
-              >
-                {labelPresets.length ? (
-                  <optgroup label="Label printers">
-                    {labelPresets.map((item) => (
-                      <option key={item.id} value={item.id}>{item.label}</option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                <optgroup label="Paper">
-                  {sheetPresets.map((item) => (
-                    <option key={item.id} value={item.id}>{item.label}</option>
-                  ))}
-                </optgroup>
-                {sizes.length ? (
-                  <optgroup label="Saved">
-                    {sizes.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} ({item.width_mm} × {item.height_mm} mm)
-                      </option>
-                    ))}
-                  </optgroup>
-                ) : null}
-                {canSaveSizes ? <option value="__custom__">Custom size…</option> : null}
-              </select>
+                options={paperSizeOptions}
+                getOptionSearchLabel={(item) => `${item.label} ${item.group}`}
+                renderOption={renderGroupedOption}
+                allowEmpty={false}
+              />
             </label>
             {paper && labelSize && !labelTooBig ? (
               <p className="qr-labels__note">{across} across and {down} down. Labels that do not fit start on the next sheet.</p>
@@ -686,14 +676,13 @@ export default function EquipmentQrLabelsDialog({
                 </label>
                 <label className="qr-labels__field">
                   <span className="company-form__label">Unit</span>
-                  <select
-                    className="company-form__input"
+                  <FilterableSelect
+                    className="company-form__input--select"
                     value={custom.unit}
-                    onChange={(event) => setCustom((current) => ({ ...current, unit: event.target.value }))}
-                  >
-                    <option value="mm">mm</option>
-                    <option value="in">inch</option>
-                  </select>
+                    onChange={(next) => setCustom((current) => ({ ...current, unit: next }))}
+                    options={UNIT_OPTIONS}
+                    allowEmpty={false}
+                  />
                 </label>
                 <button type="button" className="company-btn company-btn--secondary" onClick={saveCustom} disabled={busy}>
                   Save size
@@ -708,35 +697,30 @@ export default function EquipmentQrLabelsDialog({
             <div className="qr-labels__sort">
               {sortLevels.map((level, index) => (
                 <div className="qr-labels__sort-row" key={`${level.column}-${index}`}>
-                  <select
-                    className="company-form__input"
+                  <FilterableSelect
+                    className="company-form__input--select"
                     aria-label={`Sort level ${index + 1}`}
                     value={level.column}
-                    onChange={(event) => {
-                      const column = event.target.value
+                    onChange={(column) => {
                       setSortLevels((current) => current.map((item, itemIndex) => (
                         itemIndex === index ? { ...item, column } : item
                       )))
                     }}
-                  >
-                    {sortColumns.map((column) => (
-                      <option key={column.value} value={column.value}>{column.label}</option>
-                    ))}
-                  </select>
-                  <select
-                    className="company-form__input"
+                    options={sortColumns}
+                    allowEmpty={false}
+                  />
+                  <FilterableSelect
+                    className="company-form__input--select"
                     aria-label={`Direction for sort level ${index + 1}`}
                     value={level.direction}
-                    onChange={(event) => {
-                      const direction = event.target.value
+                    onChange={(direction) => {
                       setSortLevels((current) => current.map((item, itemIndex) => (
                         itemIndex === index ? { ...item, direction } : item
                       )))
                     }}
-                  >
-                    <option value="asc">Ascending</option>
-                    <option value="desc">Descending</option>
-                  </select>
+                    options={SORT_DIRECTION_OPTIONS}
+                    allowEmpty={false}
+                  />
                   <button
                     type="button"
                     className="company-btn company-btn--secondary company-btn--compact"

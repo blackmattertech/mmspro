@@ -102,7 +102,7 @@ function AssetFieldInput({
 
   if (field.field_type === 'textarea') {
     return (
-      <label className="company-form__field company-form__field--full">
+      <div className="company-form__field company-form__field--full">
         <FormLabel fieldType="textarea" limit={limit}>{label}</FormLabel>
         {hint && (
           <span className="wo-manual__intro" style={{ margin: '0 0 6px', fontSize: 12 }}>{hint}</span>
@@ -117,7 +117,7 @@ function AssetFieldInput({
           disabled={disabled}
           maxLength={limit}
         />
-      </label>
+      </div>
     )
   }
 

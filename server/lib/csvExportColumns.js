@@ -8,6 +8,9 @@ const LABEL_ALIASES = {
   // Equipment name / Equipment Location stay as distinct catalog columns (field:*).
 }
 
+/** Catalog field types that hold free-form long text (wrapped in Excel exports). */
+const LONG_FIELD_TYPES = new Set(['textarea', 'multiline', 'long_text', 'rich_text'])
+
 function canonicalLabel(label) {
   const key = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '')
   return LABEL_ALIASES[key] || key
@@ -74,6 +77,7 @@ export async function withCatalogColumns(orgId, columns, { source = '' } = {}) {
     used.add(canonicalLabel(field.name))
     extra.push({
       label: field.name,
+      kind: LONG_FIELD_TYPES.has(String(field.field_type || '').toLowerCase()) ? 'long' : undefined,
       value: (row) => catalogCellValue(row, field),
     })
   }

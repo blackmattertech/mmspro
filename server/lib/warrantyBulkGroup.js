@@ -10,7 +10,7 @@ export const WARRANTY_IMPORT_COLUMNS = [
   'Model / P.No',
   'Value',
   'Make',
-  'Purchase Date',
+  'Serial Number',
   'PO Number',
   'PO Date',
   'Invoice Number',
@@ -19,11 +19,11 @@ export const WARRANTY_IMPORT_COLUMNS = [
   'Warranty End',
   'Warranty Period (months)',
   'Expiry Notification (days)',
+  'Responsible Person',
   'Remarks',
 ]
 
 const DATE_FIELDS = [
-  ['Purchase Date', 'purchase_date'],
   ['PO Date', 'po_date'],
   ['Invoice Date', 'invoice_date'],
   ['Warranty Start', 'warranty_start'],
@@ -76,7 +76,7 @@ export function itemSignature(item) {
     normalizeName(item?.product_name),
     normalizeName(item?.model_part_no),
     value,
-    text(item?.purchase_date),
+    text(item?.serial_number),
   ].join('|')
 }
 
@@ -139,7 +139,7 @@ function purchaseLabel(group) {
  * Group key is vendor + PO number + invoice number.
  * A purchase is not imported when any of its rows is invalid.
  */
-export function planWarrantyImport(rows, matchVendor) {
+export function planWarrantyImport(rows, matchVendor, matchEmployee) {
   const errors = []
   const groups = []
   const groupsByKey = new Map()
@@ -181,6 +181,28 @@ export function planWarrantyImport(rows, matchVendor) {
       ))
     }
 
+    const serialNumber = text(rowValues['Serial Number'])
+    if (!serialNumber) {
+      rowErrors.push(issue(
+        rowNumber,
+        'Serial Number',
+        'Serial number is required.',
+        'Enter the serial number printed on the product, for example SN-12345.',
+      ))
+    }
+
+    let responsible = null
+    try {
+      responsible = matchEmployee(text(rowValues['Responsible Person']))
+    } catch (err) {
+      rowErrors.push(issue(
+        rowNumber,
+        'Responsible Person',
+        err.message.endsWith('.') ? err.message : `${err.message}.`,
+        'Choose an employee from the Valid values sheet.',
+      ))
+    }
+
     if (!poNumber) {
       rowErrors.push(issue(
         rowNumber,
@@ -213,6 +235,15 @@ export function planWarrantyImport(rows, matchVendor) {
       } else {
         dates[key] = parsed.value
       }
+    }
+
+    if (dates.invoice_date && dates.warranty_start && dates.warranty_start < dates.invoice_date) {
+      rowErrors.push(issue(
+        rowNumber,
+        'Warranty Start',
+        'Warranty start is before the invoice date.',
+        'Enter a warranty start date on or after the invoice date.',
+      ))
     }
 
     if (dates.warranty_start && dates.warranty_end && dates.warranty_end < dates.warranty_start) {
@@ -279,7 +310,8 @@ export function planWarrantyImport(rows, matchVendor) {
       model_part_no: text(rowValues['Model / P.No']) || null,
       value: valueParsed.error ? null : valueParsed.value,
       make: text(rowValues.Make) || null,
-      purchase_date: dates.purchase_date,
+      serial_number: serialNumber || null,
+      responsible_employee_id: responsible?.id || null,
       remarks: text(rowValues.Remarks) || null,
       po_number: poNumber || null,
       po_date: dates.po_date,

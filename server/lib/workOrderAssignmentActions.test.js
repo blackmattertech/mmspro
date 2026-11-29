@@ -202,5 +202,18 @@ test('canPatchDepartmentTechnicianAssignment blocks Order From heads', () => {
   assert.equal(canPatchDepartmentTechnicianAssignment(orderToHead, orderToWo, headSession), true)
   assert.equal(canPatchDepartmentTechnicianAssignment(orderFromHead, orderToWo, headSession), false)
   assert.equal(canPatchDepartmentTechnicianAssignment(orderFromHead, orderToWo, adminSession), true)
+  assert.equal(canPatchDepartmentTechnicianAssignment(null, orderToWo, adminSession), true)
   assert.equal(canPatchDepartmentTechnicianAssignment(orderToTech, orderToWo, techSession), false)
+})
+
+test('Org admin without a linked employee row can still assign technicians into Order To department', () => {
+  const flags = resolveAssignmentActionFlags({
+    employee: null,
+    detail: orderToWo,
+    session: adminSession,
+  })
+  assert.equal(flags.can_assign_department_technicians, true)
+  assert.equal(flags.can_claim_self, false)
+  assert.equal(flags.can_reassign_as_location_head, false)
+  assert.equal(flags.employee_id, null)
 })

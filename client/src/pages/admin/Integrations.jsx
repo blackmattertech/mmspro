@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { getAdminIntegrations, saveAdminIntegration, testAdminIntegration } from '../../lib/api'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import './Integrations.css'
+
+const ENVIRONMENT_OPTIONS = [
+  { value: 'sandbox', label: 'Sandbox' },
+  { value: 'production', label: 'Production' },
+]
 
 const EMPTY = {
   email: { enabled: false, fromEmail: '', fromName: 'MMS PRO', apiKey: '', secretKey: '' },
@@ -416,10 +422,12 @@ export default function Integrations() {
           <div className="int-grid">
             <label className="int-field">
               <span>Environment *</span>
-              <select value={forms.cashfree.environment} onChange={(event) => update('cashfree', 'environment', event.target.value)}>
-                <option value="sandbox">Sandbox</option>
-                <option value="production">Production</option>
-              </select>
+              <FilterableSelect
+                value={forms.cashfree.environment}
+                onChange={(next) => update('cashfree', 'environment', next)}
+                options={ENVIRONMENT_OPTIONS}
+                allowEmpty={false}
+              />
               <small>Use Sandbox for testing. Switch to Production for live payments.</small>
             </label>
             <TextField label="App ID" required value={forms.cashfree.appId} onChange={(event) => update('cashfree', 'appId', event.target.value)} />

@@ -12,7 +12,7 @@ import {
   exportLimit,
   listEnvelope,
   parseListControls,
-  sendCsv,
+  sendExcel,
 } from '../../lib/listQuery.js'
 import {
   normalizeUomCategory,
@@ -102,7 +102,7 @@ router.get('/', canReadUoms, async (req, res) => {
   const { data, error, count } = await query
   if (error) return sendUomError(res, error)
   if (controls.exportCsv) {
-    sendCsv(res, 'uoms.csv', data || [], [
+    await sendExcel(res, 'uoms.xlsx', data || [], [
       { label: 'Code', value: (row) => row.code },
       { label: 'Name', value: (row) => row.name },
       { label: 'Category', value: (row) => row.category || '' },

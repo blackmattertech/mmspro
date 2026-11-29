@@ -306,7 +306,7 @@ function defaultBodyHtml({
     <p style="margin:0 0 22px;font-size:13px;line-height:20px;color:${MUTED};">${escapeHtml(rowMeaning)}</p>
 
     ${sectionTitle('Columns in this report')}
-    <p style="margin:0 0 10px;font-size:13px;line-height:20px;color:${MUTED};">These fields appear in the attached PDF and CSV, in this order.</p>
+    <p style="margin:0 0 10px;font-size:13px;line-height:20px;color:${MUTED};">These fields appear in the attached PDF and Excel file, in this order.</p>
     ${columnChips(fields)}
 
     ${search ? `
@@ -343,7 +343,7 @@ export function buildReportEmailContent({
   period,
   columns = [],
   pdfFilename,
-  csvFilename,
+  xlsxFilename,
   customBodyText = null,
 }) {
   const catalog = getReportCatalog(report.key) || {}
@@ -410,7 +410,7 @@ export function buildReportEmailContent({
                           <strong>PDF</strong> — ${escapeHtml(pdfFilename || 'report.pdf')} (easy to read and share)
                         </p>
                         <p style="margin:0;font-size:14px;line-height:21px;color:${BODY};">
-                          <strong>CSV</strong> — ${escapeHtml(csvFilename || 'report.csv')} (open in Excel or Sheets)
+                          <strong>Excel</strong> — ${escapeHtml(xlsxFilename || 'report.xlsx')} (formatted spreadsheet, opens in Excel or Sheets)
                         </p>
                       </td>
                     </tr>
@@ -438,7 +438,7 @@ export function buildReportEmailContent({
       `Location: ${location}`,
       `Records: ${rowLabel}`,
       generated ? `Generated: ${generated}` : null,
-      `Attachments: ${pdfFilename || 'PDF'}, ${csvFilename || 'CSV'}`,
+      `Attachments: ${pdfFilename || 'PDF'}, ${xlsxFilename || 'Excel'}`,
     ].filter(Boolean).join('\n\n')
     : [
       customName || reportType,
@@ -458,7 +458,7 @@ export function buildReportEmailContent({
       fields.length ? `Columns: ${fields.join(', ')}` : null,
       search ? `Search: ${search}` : null,
       generated ? `Generated: ${generated}` : null,
-      `Attachments: ${pdfFilename || 'PDF'}, ${csvFilename || 'CSV'}`,
+      `Attachments: ${pdfFilename || 'PDF'}, ${xlsxFilename || 'Excel'}`,
     ].filter(Boolean).join('\n\n')
 
   return { htmlContent, textContent }

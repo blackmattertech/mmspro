@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { catalogId } from './formLayoutIds.js'
-import { templateAssetFieldValues } from './recordTemplates.js'
+import { templateAssetFieldValues, templateOrderToId } from './recordTemplates.js'
 import {
+  assetBelongsToDepartment,
   equipmentFieldValue,
   mergeBlankHierarchyValues,
 } from './workRequestAssetPicker.js'
@@ -43,4 +44,22 @@ test('blank hierarchy merge keeps a template location and fills missing levels',
   const merged = mergeBlankHierarchyValues(current, seeded, [])
   assert.deepEqual(merged, { loc: 'Admin', name: 'ELEDB-10' })
   assert.equal(mergeBlankHierarchyValues(merged, seeded, ['name']), merged)
+})
+
+test('template Order To follows the template asset department', () => {
+  assert.equal(
+    templateOrderToId({ order_to_department_id: 'stale' }, { department_id: 'dept-asset' }),
+    'dept-asset',
+  )
+  assert.equal(templateOrderToId({ order_to_department_id: 'dept-saved' }, null), 'dept-saved')
+  assert.equal(templateOrderToId({}, null), '')
+})
+
+test('asset survives a department change only when it belongs to that department', () => {
+  const origin = { equipmentId: 'eq-1', departmentId: 'dept-a' }
+  assert.equal(assetBelongsToDepartment(origin, 'eq-1', 'dept-a'), true)
+  assert.equal(assetBelongsToDepartment(origin, 'eq-1', 'dept-b'), false)
+  assert.equal(assetBelongsToDepartment(origin, 'eq-2', 'dept-a'), false)
+  assert.equal(assetBelongsToDepartment(null, 'eq-1', 'dept-a'), false)
+  assert.equal(assetBelongsToDepartment(origin, '', 'dept-a'), false)
 })

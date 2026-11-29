@@ -5,6 +5,8 @@ import AddressAutocomplete from '../shared/AddressAutocomplete'
 import PhoneInput from '../shared/PhoneInput'
 import SpellcheckInput from '../shared/SpellcheckInput'
 import { validatePostalCode, validatePhoneE164, validateWebsite, normalizeWebsite } from '../../lib/validation'
+import { CURRENCIES, formatCurrencyLabel, normalizeCurrencyCode } from '../../../../shared/currencies.js'
+import FilterableSelect from '../ui/FilterableSelect'
 import './CompanyShared.css'
 
 const TEXT_FIELDS_TOP = [
@@ -38,6 +40,7 @@ export default function CompanyDetailsTab({ canManage }) {
         address_line2: company.address_line2 ?? '',
       }
       for (const field of [...TEXT_FIELDS_TOP, ...TEXT_FIELDS_BOTTOM, CURRENCY_FIELD]) initial[field.key] = company[field.key] ?? ''
+      initial.currency = normalizeCurrencyCode(company.currency)
       setForm(initial)
       setLogoPath(company.logo_url || null)
     }
@@ -87,7 +90,11 @@ export default function CompanyDetailsTab({ canManage }) {
     }
 
     try {
-      const payload = { ...form, website: normalizeWebsite(form.website) }
+      const payload = {
+        ...form,
+        website: normalizeWebsite(form.website),
+        currency: normalizeCurrencyCode(form.currency),
+      }
       await save(payload)
       setForm((prev) => ({ ...prev, website: payload.website }))
       setSuccess('Company details saved.')
@@ -157,13 +164,16 @@ export default function CompanyDetailsTab({ canManage }) {
 
           <label className="company-form__field">
             <span className="company-form__label">{CURRENCY_FIELD.label}</span>
-            <input
-              type="text"
-              className="company-form__input"
-              value={form.currency ?? ''}
-              onChange={(e) => handleChange('currency', e.target.value)}
+            <FilterableSelect
+              value={normalizeCurrencyCode(form.currency)}
+              onChange={(code) => handleChange('currency', code)}
+              options={CURRENCIES}
+              getOptionValue={(row) => row.code}
+              getOptionLabel={(row) => formatCurrencyLabel(row.code)}
+              getOptionSearchLabel={(row) => `${row.name} ${row.symbol} ${row.code}`}
+              allowEmpty={false}
               disabled={!canManage}
-              placeholder="e.g. INR"
+              aria-label="Currency"
             />
           </label>
 

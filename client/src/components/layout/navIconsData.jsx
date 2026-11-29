@@ -412,6 +412,12 @@ const icons = {
       <path d="M12 16v4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   ),
+  reliability: (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 16.5 9 11l3 3 8-8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M14 6h6v6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
   logbook: (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M8 3.75h9.25A1.75 1.75 0 0 1 19 5.5v13.75A1.75 1.75 0 0 1 17.25 21H8" stroke="currentColor" strokeWidth="1.6" />

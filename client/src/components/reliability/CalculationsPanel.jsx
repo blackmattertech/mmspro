@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { TableColumnHead } from '../shared/ListTableChrome'
 import '../shared/ListTableChrome.css'
+import { isColumnFilterActive, matchesColumnFilter } from '../../lib/columnFilter'
 import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
 import ReliabilityTableToolbar, { ReliabilityColumnPicker } from './ReliabilityTableToolbar'
 
@@ -44,13 +45,11 @@ function FormulaTable({
 
   const filteredSorted = useMemo(() => {
     let next = items
-    const activeFilters = Object.entries(columnFilters).filter(([, value]) => String(value || '').trim())
+    const activeFilters = Object.entries(columnFilters).filter(([, value]) => isColumnFilterActive(value))
     if (activeFilters.length) {
-      next = next.filter((row) => activeFilters.every(([columnId, value]) => {
-        const needle = String(value).trim().toLowerCase()
-        const hay = String(row[columnId] || '').toLowerCase()
-        return hay.includes(needle)
-      }))
+      next = next.filter((row) => activeFilters.every(([columnId, value]) => (
+        matchesColumnFilter(row[columnId], value, 'text')
+      )))
     }
     if (!sort?.id) return next
     const dir = sort.dir === 'desc' ? -1 : 1
@@ -103,12 +102,12 @@ function FormulaTable({
                       label={col.label}
                       sort={sort}
                       onSort={setSort}
+                      filterKind="text"
                       filterValue={columnFilters[col.id] || ''}
                       onFilter={(columnId, value) => {
                         setColumnFilters((prev) => {
                           const next = { ...prev }
-                          const trimmed = String(value || '').trim()
-                          if (!trimmed) delete next[columnId]
+                          if (!isColumnFilterActive(value)) delete next[columnId]
                           else next[columnId] = value
                           return next
                         })

@@ -16,7 +16,7 @@ import { DynamicPickerCells, DynamicPickerHeaders } from '../../components/share
 import { formatDisplayDate } from '../../lib/displayDate'
 import { ExportCsvButton, TableColumnHead } from '../../components/shared/ListTableChrome'
 import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
-import { downloadClientCsv } from '../../lib/clientCsv'
+import { downloadClientExcel } from '../../lib/clientExcel'
 import { uniqueNameOptions, selectFilterField, ACTIVE_STATUS_FILTER } from '../../lib/tableFilters'
 import { useTablePagination } from '../../hooks/useTablePagination'
 import { LIMIT_ITEMS, formatUsage, isAtOrOverLimit } from '../../lib/orgLimits'
@@ -436,7 +436,7 @@ export default function Organizations() {
               sort={{ value: sortBy, onChange: setSortBy, options: ORG_SORT_OPTIONS }}
               actions={(
                 <ExportCsvButton
-                  onClick={() => downloadClientCsv('organizations.csv', filtered, [
+                  onClick={() => downloadClientExcel('organizations.xlsx', filtered, [
                     { label: 'Organization', value: (row) => row.name },
                     { label: 'Organization ID', value: (row) => row.id },
                     { label: 'Plan', value: (row) => row.plan },

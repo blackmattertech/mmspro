@@ -2,6 +2,11 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useFixedPopover } from '../../hooks/useFixedPopover'
 import { assetUrl } from '../../lib/assets'
+import {
+  columnFilterOps,
+  defaultColumnFilterOp,
+  isColumnFilterActive,
+} from '../../lib/columnFilter'
 import FilterableSelect from '../ui/FilterableSelect'
 import './ListTableChrome.css'
 
@@ -303,6 +308,7 @@ export function DataColumnHead({
   className = '',
   sort = null,
   onSort,
+  filterKind,
 }) {
   return (
     <TableColumnHead
@@ -313,8 +319,24 @@ export function DataColumnHead({
       onSort={onSort}
       filterValue={filters?.[columnId] || ''}
       onFilter={onFilter}
+      filterKind={filterKind}
     />
   )
+}
+
+function columnFilterDraft(filterValue, filterKind) {
+  if (filterValue && typeof filterValue === 'object') {
+    return {
+      op: filterValue.op || defaultColumnFilterOp(filterKind),
+      value: filterValue.value ?? '',
+      valueTo: filterValue.valueTo ?? '',
+    }
+  }
+  return {
+    op: defaultColumnFilterOp(filterKind),
+    value: filterValue || '',
+    valueTo: '',
+  }
 }
 
 export function TableColumnHead({
@@ -325,31 +347,46 @@ export function TableColumnHead({
   filterValue = '',
   onFilter,
   className = '',
+  filterKind,
 }) {
   const [open, setOpen] = useState(false)
+  const [draft, setDraft] = useState(() => columnFilterDraft(filterValue, filterKind))
   const triggerRef = useRef(null)
+  const advanced = filterKind === 'number' || filterKind === 'text'
   const popId = useId()
   const { popoverRef, style, popoverProps } = useFixedPopover({
     open,
     anchorRef: triggerRef,
     matchWidth: false,
-    minWidth: 220,
-    maxHeight: 180,
+    minWidth: advanced ? 260 : 220,
+    maxHeight: advanced ? 280 : 180,
     gap: 6,
     align: 'start',
   })
   const activeSort = sort?.id === columnId
-  const filtered = String(filterValue || '').trim().length > 0
+  const filtered = isColumnFilterActive(filterValue)
+
+  useEffect(() => {
+    if (!open) setDraft(columnFilterDraft(filterValue, filterKind))
+  }, [open, filterValue, filterKind])
 
   useEffect(() => {
     if (!open) return undefined
     const onPointerDown = (event) => {
       if (triggerRef.current?.contains(event.target) || popoverRef.current?.contains(event.target)) return
+      if (event.target?.closest?.('.filterable-select__menu')) return
       setOpen(false)
     }
     document.addEventListener('mousedown', onPointerDown)
     return () => document.removeEventListener('mousedown', onPointerDown)
   }, [open, popoverRef])
+
+  const publishDraft = (next) => {
+    setDraft(next)
+    if (!onFilter) return
+    const filter = { op: next.op, value: next.value, valueTo: next.valueTo }
+    onFilter(columnId, isColumnFilterActive(filter) ? filter : '')
+  }
 
   const cycleSort = () => {
     if (!onSort) return
@@ -387,17 +424,76 @@ export function TableColumnHead({
               <IconMask url={FILTER_ICON_URL} className="list-th__filter-icon" />
             </button>
             {open && style && createPortal(
-              <div id={popId} className="list-th__popover" role="dialog" aria-label={`Filter ${label}`} {...popoverProps}>
-                <label className="list-th__popover-label">
-                  <span>{label}</span>
-                  <input
-                    className="company-form__input"
-                    value={filterValue}
-                    autoFocus
-                    placeholder="Contains…"
-                    onChange={(event) => onFilter(columnId, event.target.value)}
-                  />
-                </label>
+              <div
+                id={popId}
+                className={`list-th__popover${advanced ? ' list-th__popover--advanced' : ''}`}
+                role="dialog"
+                aria-label={`Filter ${label}`}
+                {...popoverProps}
+              >
+                {advanced ? (
+                  <div className="list-th__popover-fields">
+                    <div className="list-th__popover-label">
+                      <span>{label}</span>
+                      <FilterableSelect
+                        value={draft.op}
+                        onChange={(op) => publishDraft({ ...draft, op })}
+                        options={columnFilterOps(filterKind)}
+                        allowEmpty={false}
+                        aria-label={`${label} filter`}
+                        placeholder="Condition"
+                      />
+                    </div>
+                    {draft.op !== 'empty' && draft.op !== 'not_empty' && (
+                      draft.op === 'between' ? (
+                        <div className="list-th__popover-range">
+                          <input
+                            className="company-form__input"
+                            type="number"
+                            inputMode="decimal"
+                            value={draft.value}
+                            autoFocus
+                            placeholder="From"
+                            aria-label={`${label} from`}
+                            onChange={(event) => publishDraft({ ...draft, value: event.target.value })}
+                          />
+                          <span aria-hidden="true">–</span>
+                          <input
+                            className="company-form__input"
+                            type="number"
+                            inputMode="decimal"
+                            value={draft.valueTo}
+                            placeholder="To"
+                            aria-label={`${label} to`}
+                            onChange={(event) => publishDraft({ ...draft, valueTo: event.target.value })}
+                          />
+                        </div>
+                      ) : (
+                        <input
+                          className="company-form__input"
+                          type={filterKind === 'number' ? 'number' : 'text'}
+                          inputMode={filterKind === 'number' ? 'decimal' : undefined}
+                          value={draft.value}
+                          autoFocus
+                          placeholder={filterKind === 'number' ? 'Value' : 'Value…'}
+                          aria-label={`${label} value`}
+                          onChange={(event) => publishDraft({ ...draft, value: event.target.value })}
+                        />
+                      )
+                    )}
+                  </div>
+                ) : (
+                  <label className="list-th__popover-label">
+                    <span>{label}</span>
+                    <input
+                      className="company-form__input"
+                      value={typeof filterValue === 'object' ? (filterValue.value || '') : filterValue}
+                      autoFocus
+                      placeholder="Contains…"
+                      onChange={(event) => onFilter(columnId, event.target.value)}
+                    />
+                  </label>
+                )}
               </div>,
               document.body,
             )}
@@ -408,16 +504,18 @@ export function TableColumnHead({
   )
 }
 
+/** Exports a formatted Excel (.xlsx) file; the name is kept for existing imports. */
 export function ExportCsvButton({ onClick, busy = false, label = 'Export' }) {
+  const hint = label === 'Export' ? 'Export to Excel' : label
   return (
     <button
       type="button"
       className="company-btn company-btn--secondary equipment-bulk-btn"
       onClick={onClick}
       disabled={busy}
-      title={busy ? 'Exporting…' : label}
-      data-tooltip={busy ? 'Exporting…' : label}
-      aria-label={busy ? 'Exporting…' : label}
+      title={busy ? 'Exporting…' : hint}
+      data-tooltip={busy ? 'Exporting…' : hint}
+      aria-label={busy ? 'Exporting…' : hint}
     >
       <span className="equipment-bulk-btn__icon" aria-hidden="true">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">

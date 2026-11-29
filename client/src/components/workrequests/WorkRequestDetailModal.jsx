@@ -37,6 +37,7 @@ import EquipmentQrCode from '../equipment/EquipmentQrCode'
 import { AssetHierarchySummary } from './WorkRequestAssetFields'
 import { hierarchyDisplaySteps } from '../../lib/assetHierarchy'
 import WorkOrderAssignmentActions from '../workorders/WorkOrderAssignmentActions'
+import WorkOrderSectionJourney from '../workorders/WorkOrderSectionJourney'
 import { canEditWorkOrderContent } from '../../lib/workOrderOrigin'
 import { useOrgStatusOptions } from '../../hooks/useOrgStatusOptions'
 import { workRequestStatusDisplay } from '../../lib/workRequestStatusLabel'
@@ -79,7 +80,6 @@ function WorkRequestChecklistPanel({ detail, readOnly = false }) {
         record={detail}
         recordKind="work_request"
         embedded
-        defaultOpen={missing.length > 0}
         onSave={readOnly ? null : handleSave}
         saving={saving}
         saveLabel="Save checklist"
@@ -98,6 +98,7 @@ import {
   canEditWorkOrderStatusProgressRemarks,
   canEditWorkOrderSupervisorStatus,
   resolveFormActors,
+  resolveWorkOrderSupervisor,
 } from '../../lib/formFillership'
 import {
   catalogId,
@@ -585,6 +586,17 @@ export default function WorkRequestDetailModal({
   )
   const linkedLifecycleActors = useMemo(() => {
     if (!linkedOrder) return null
+    const record = {
+      created_by: linkedOrder.created_by,
+      requested_by: linkedOrder.requester_id,
+      assigned_department_id: linkedOrder.assigned_department_id,
+      order_to_department_id: linkedOrder.assigned_department_id,
+      order_from_department_id: detail?.order_from_department_id
+        || linkedOrder.work_request?.order_from_department_id
+        || null,
+      supervisor_id: linkedOrder.supervisor_id,
+      assignees: linkedOrder.assignees || [],
+    }
     return resolveFormActors({
       formId: 'work_orders.manual',
       isOrgAdmin,
@@ -593,20 +605,18 @@ export default function WorkRequestDetailModal({
       isDepartmentHead: Boolean(session?.is_department_head),
       employeeDepartmentId: session?.department_id,
       canApproveIncoming: canUpdate('work_request_approve') || canUpdate('work_request_incoming'),
-      isSupervisor: isOrgAdmin
-        || canUpdate('work_orders_approve')
-        || Boolean(linkedOrder.supervisor_id && user?.id && String(linkedOrder.supervisor_id) === String(user.id)),
-      record: {
-        created_by: linkedOrder.created_by,
-        requested_by: linkedOrder.requester_id,
-        assigned_department_id: linkedOrder.assigned_department_id,
-        order_to_department_id: linkedOrder.assigned_department_id,
-        supervisor_id: linkedOrder.supervisor_id,
-        assignees: linkedOrder.assignees || [],
-      },
+      isSupervisor: resolveWorkOrderSupervisor({
+        isOrgAdmin,
+        canApproveWorkOrders: canUpdate('work_orders_approve'),
+        profileId: user?.id,
+        employeeDepartmentId: session?.department_id,
+        record,
+      }),
+      record,
     })
   }, [
     linkedOrder,
+    detail?.order_from_department_id,
     isOrgAdmin,
     user?.id,
     session?.employee_id,
@@ -708,6 +718,14 @@ export default function WorkRequestDetailModal({
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {detail && org?.slug && (canEditDraft || detail.can_edit_request) && (
+              <Link
+                to={orgPath(org.slug, `work-request/${detail.id}/edit`)}
+                className="company-btn company-btn--primary company-btn--compact"
+              >
+                {canEditDraft ? 'Edit draft' : 'Edit'}
+              </Link>
+            )}
             {detail && canSaveTemplate ? (
               <SaveAsTemplateButton
                 moduleKey="work_request"
@@ -964,17 +982,9 @@ export default function WorkRequestDetailModal({
                   <section className="wo-received-detail__section wo-assignment-actions">
                     <h3>Draft actions</h3>
                     <p className="wo-permit__hint">
-                      Edit this draft, then save or submit to create the work request.
+                      Use Edit draft above, then save or submit to create the work request.
                     </p>
                     <div className="wr-actions">
-                      {canEditDraft && org?.slug && (
-                        <Link
-                          to={orgPath(org.slug, `work-request/${detail.id}/edit`)}
-                          className="company-btn company-btn--secondary"
-                        >
-                          Edit draft
-                        </Link>
-                      )}
                       {canSubmitDraft && (
                         <button
                           type="button"
@@ -999,7 +1009,7 @@ export default function WorkRequestDetailModal({
                       </div>
                     )}
                     <div className="wr-assign-block">
-                      <label className="company-form__field company-form__field--full">
+                      <div className="company-form__field company-form__field--full">
                         <FormLabel fieldType="textarea" limit={remarksLimit}>Your reply</FormLabel>
                         <SpellcheckInput
                           richText
@@ -1012,7 +1022,7 @@ export default function WorkRequestDetailModal({
                           disabled={acting}
                           maxLength={remarksLimit}
                         />
-                      </label>
+                      </div>
                       <WorkRequestAttachmentsField
                         label="Additional attachments"
                         description="Add photos or documents with your reply."
@@ -1094,7 +1104,7 @@ export default function WorkRequestDetailModal({
 
                     {mode === 'info' && (
                       <div className="wr-assign-block">
-                        <label className="company-form__field company-form__field--full">
+                        <div className="company-form__field company-form__field--full">
                           <FormLabel fieldType="textarea" limit={remarksLimit}>Message to requester</FormLabel>
                           <SpellcheckInput
                             richText
@@ -1105,7 +1115,7 @@ export default function WorkRequestDetailModal({
                             onChange={(e) => setInfoMessage(e.target.value)}
                             maxLength={remarksLimit}
                           />
-                        </label>
+                        </div>
                         <div className="wr-actions">
                           <button
                             type="button"
@@ -1132,23 +1142,32 @@ export default function WorkRequestDetailModal({
                 )}
 
                 {linkedOrder && (
-                  <>
-                    <WorkOrderAssignmentActions
-                      detail={linkedOrder}
-                      onUpdated={handleLinkedOrderUpdated}
-                      readOnly={!canEditLinkedAssignment}
-                    />
-                    <Suspense fallback={<div className="loading">Loading workflow…</div>}>
-                      <WorkOrderLifecyclePanel
-                        key={linkedOrder.id}
+                  <WorkOrderSectionJourney
+                    key={linkedOrder.id}
+                    sourceType={linkedOrder.source_type}
+                    status={linkedOrder.status}
+                    isBreakdown={Boolean(linkedOrder.is_breakdown)}
+                    showAssignment
+                    renderAssignment={() => (
+                      <WorkOrderAssignmentActions
                         detail={linkedOrder}
                         onUpdated={handleLinkedOrderUpdated}
-                        canUpdate={canEditLinkedLifecycle}
-                        hideHeader
-                        hideWorkRequestForm
+                        readOnly={!canEditLinkedAssignment}
                       />
-                    </Suspense>
-                  </>
+                    )}
+                    renderProcess={({ onlySectionIds }) => (
+                      <Suspense fallback={<div className="loading">Loading workflow…</div>}>
+                        <WorkOrderLifecyclePanel
+                          detail={linkedOrder}
+                          onUpdated={handleLinkedOrderUpdated}
+                          canUpdate={canEditLinkedLifecycle}
+                          hideHeader
+                          hideWorkRequestForm
+                          onlySectionIds={onlySectionIds}
+                        />
+                      </Suspense>
+                    )}
+                  />
                 )}
               </div>
               <aside className="wr-detail-timeline" aria-label="Timeline">
@@ -1202,7 +1221,7 @@ export default function WorkRequestDetailModal({
                 This will reject the work request
                 {detail?.request_number ? ` ${detail.request_number}` : ''}. This cannot be undone.
               </p>
-              <label className="company-form__field">
+              <div className="company-form__field">
                 <FormLabel fieldType="textarea" limit={remarksLimit}>Rejection reason *</FormLabel>
                 <SpellcheckInput
                   richText
@@ -1217,7 +1236,7 @@ export default function WorkRequestDetailModal({
                   disabled={acting}
                   maxLength={remarksLimit}
                 />
-              </label>
+              </div>
               {actionError && (
                 <div className="wo-alert wo-alert--error" role="alert">{actionError}</div>
               )}

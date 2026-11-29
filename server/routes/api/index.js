@@ -14,8 +14,8 @@ import { countWorkOrderTabs } from './workOrders.js'
 
 const router = Router()
 
-const ORG_SELECT = 'id, name, slug, plan, is_active, logo_url, disabled_modules'
-const ORG_SELECT_BASE = 'id, name, slug, plan, is_active, logo_url'
+const ORG_SELECT = 'id, name, slug, plan, is_active, logo_url, currency, disabled_modules'
+const ORG_SELECT_BASE = 'id, name, slug, plan, is_active, logo_url, currency'
 
 /**
  * Bootstrap endpoint: org + account role + access permissions in one round-trip.

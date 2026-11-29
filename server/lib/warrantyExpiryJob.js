@@ -10,9 +10,10 @@ import {
   normalizeReminderMode,
 } from './warrantyReminderSchedule.js'
 import {
-  emailWarrantyContact,
+  emailWarrantyResponsible,
   listWarrantyNotifyProfileIds,
 } from './warrantyNotifyRecipients.js'
+import { planResponsibleRecipients } from './warrantyItemNormalize.js'
 
 const ITEM_PAGE = 500
 
@@ -40,9 +41,12 @@ async function loadDueItemsForOrg(orgId, today) {
       equipment_id, reminder_mode, reminder_frequency,
       reminder_interval, reminder_unit, reminder_weekdays,
       reminder_next_at, reminder_last_sent_on,
+      responsible_employee:responsible_employee_id (
+        id, name, email, profile_id, is_active
+      ),
       warranty:warranty_id (
-        id, serial_number, contact_name, contact_email,
-        warranty_end, expiry_notification_days, created_by_profile_id
+        id, serial_number, warranty_end, expiry_notification_days,
+        created_by_profile_id
       )
     `)
     .eq('org_id', orgId)
@@ -51,7 +55,7 @@ async function loadDueItemsForOrg(orgId, today) {
     .order('warranty_end', { ascending: true })
     .limit(ITEM_PAGE)
 
-  if (error && /reminder_next_at|reminder_mode|equipment_id|created_by_profile_id/i.test(error.message || '')) {
+  if (error && /reminder_next_at|reminder_mode|equipment_id|created_by_profile_id|responsible_employee/i.test(error.message || '')) {
     // Pre-migration fallback: header-based scan (same as legacy job).
     return loadLegacyDueItems(orgId, today)
   }
@@ -63,7 +67,7 @@ async function loadLegacyDueItems(orgId, today) {
   const { data: warranties, error } = await supabaseAdmin
     .from('warranties')
     .select(`
-      id, serial_number, contact_name, contact_email,
+      id, serial_number,
       warranty_end, expiry_notification_days,
       warranty_items(id, product_name, warranty_end, expiry_notification_days)
     `)
@@ -87,11 +91,10 @@ async function loadLegacyDueItems(orgId, today) {
         reminder_next_at: null,
         reminder_last_sent_on: null,
         equipment_id: null,
+        responsible_employee: null,
         warranty: {
           id: warranty.id,
           serial_number: warranty.serial_number,
-          contact_name: warranty.contact_name,
-          contact_email: warranty.contact_email,
           warranty_end: warranty.warranty_end,
           expiry_notification_days: warranty.expiry_notification_days,
           created_by_profile_id: null,
@@ -136,10 +139,15 @@ async function notifyWarrantyExpiry(org, item, today) {
   const title = `Warranty expiring ${end}`
   const body = `${serial}${product} ends on ${end}.`
 
-  const profileIds = await listWarrantyNotifyProfileIds(org.id, {
-    createdByProfileId: warranty.created_by_profile_id || null,
-    equipmentId: item.equipment_id || null,
-  })
+  // The responsible person gets the alert. Older records without one (or with an
+  // unreachable one) keep going to the creator, linked-asset department, or admins.
+  const responsible = planResponsibleRecipients(item.responsible_employee)
+  const profileIds = responsible
+    ? responsible.profileIds
+    : await listWarrantyNotifyProfileIds(org.id, {
+      createdByProfileId: warranty.created_by_profile_id || null,
+      equipmentId: item.equipment_id || null,
+    })
 
   if (profileIds.length) {
     await notifyUsers(profileIds, {
@@ -156,7 +164,7 @@ async function notifyWarrantyExpiry(org, item, today) {
     })
   }
 
-  await emailWarrantyContact(warranty, { title, body })
+  if (responsible?.email) await emailWarrantyResponsible(responsible.email, { title, body })
 }
 
 export async function runWarrantyExpiryJob(now = new Date()) {

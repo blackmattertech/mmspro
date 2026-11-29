@@ -1,4 +1,5 @@
 import ExcelJS from 'exceljs'
+import { formatSheet } from '../shared/excelLayout.js'
 import { supabaseAdmin } from '../services/supabase.js'
 import {
   ACTIVE_REPAIR_HOURS_FIELD_ID,
@@ -263,6 +264,38 @@ function readEquipmentFieldValue(row) {
     return row.value_json.values.map((value) => String(value || '').trim()).filter(Boolean).join(', ')
   }
   return String(row.value_text ?? '').trim()
+}
+
+/** Drop blank levels. Invalid JSON is not a filter. */
+export function normalizeAssetPath(raw) {
+  if (raw == null || raw === '') return null
+  let parsed = raw
+  if (typeof raw === 'string') {
+    try {
+      parsed = JSON.parse(raw)
+    } catch {
+      return null
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+  const path = {}
+  for (const [key, value] of Object.entries(parsed)) {
+    const fieldId = String(key || '').trim()
+    const text = String(value ?? '').trim()
+    if (!fieldId || !text) continue
+    path[fieldId] = text
+  }
+  return Object.keys(path).length ? path : null
+}
+
+/** Empty path matches every asset. Each chosen level must equal the stored value. */
+export function equipmentMatchesAssetPath(storedValues, assetPath) {
+  const path = normalizeAssetPath(assetPath)
+  if (!path) return true
+  const values = storedValues && typeof storedValues === 'object' ? storedValues : {}
+  return Object.entries(path).every(([fieldId, selected]) => (
+    String(values[fieldId] ?? '').trim().toLowerCase() === selected.toLowerCase()
+  ))
 }
 
 async function loadEquipmentValuesByIds(orgId, equipmentIds) {
@@ -557,6 +590,7 @@ export async function buildReliabilityReport(orgId, filters = {}) {
   const locationId = filters.locationId || filters.location_id || null
   const departmentId = filters.departmentId || filters.department_id || null
   const equipmentId = filters.equipmentId || filters.equipment_id || null
+  const assetPath = normalizeAssetPath(filters.assetPath || filters.asset_path)
   const nameFieldIdRaw = String(filters.nameFieldId || filters.name_field_id || '').trim()
   const useAssetRegisterName = !nameFieldIdRaw
     || nameFieldIdRaw === 'asset_name'
@@ -566,7 +600,14 @@ export async function buildReliabilityReport(orgId, filters = {}) {
     // Allow org-wide only when small; loadEquipmentSet enforces EQUIPMENT_CAP.
   }
 
-  const equipmentRows = await loadEquipmentSet(orgId, { locationId, departmentId, equipmentId })
+  let equipmentRows = await loadEquipmentSet(orgId, { locationId, departmentId, equipmentId })
+  let preloadedValues = null
+  if (assetPath) {
+    preloadedValues = await loadEquipmentValuesByIds(orgId, equipmentRows.map((row) => row.id))
+    equipmentRows = equipmentRows.filter((row) => (
+      equipmentMatchesAssetPath(preloadedValues.get(row.id), assetPath)
+    ))
+  }
   const equipmentIds = equipmentRows.map((row) => row.id)
   const { fromStart, toEnd } = windowBounds(dateFrom, dateTo)
 
@@ -578,7 +619,9 @@ export async function buildReliabilityReport(orgId, filters = {}) {
     loadMeterCumulatives(orgId, meteredIds, toEnd),
     loadManualHoursForWindow(orgId, manualIds, dateFrom, dateTo),
     loadBreakdownWorkOrders(orgId, equipmentIds, dateFrom, dateTo),
-    loadEquipmentValuesByIds(orgId, equipmentIds),
+    preloadedValues
+      ? Promise.resolve(preloadedValues)
+      : loadEquipmentValuesByIds(orgId, equipmentIds),
     listAssetMasterNameFields(orgId),
   ])
 
@@ -676,6 +719,7 @@ export async function buildReliabilityReport(orgId, filters = {}) {
       location_id: locationId,
       department_id: departmentId,
       equipment_id: equipmentId,
+      asset_path: assetPath,
       date_from: dateFrom,
       date_to: dateTo,
       evaluation_hours: evaluationHours,
@@ -691,17 +735,6 @@ export async function buildReliabilityReport(orgId, filters = {}) {
   }
 }
 
-const EXCEL_HEADER_FILL = {
-  type: 'pattern',
-  pattern: 'solid',
-  fgColor: { argb: 'FF111827' },
-}
-const EXCEL_HEADER_FONT = {
-  bold: true,
-  color: { argb: 'FFFFFFFF' },
-  name: 'Calibri',
-  size: 11,
-}
 const EXCEL_TITLE_FONT = {
   bold: true,
   color: { argb: 'FFE63946' },
@@ -719,29 +752,8 @@ function excelCell(value) {
   return value
 }
 
-function styleHeaderRow(sheet, rowNumber, columnCount) {
-  const row = sheet.getRow(rowNumber)
-  row.height = 22
-  for (let col = 1; col <= columnCount; col += 1) {
-    const cell = row.getCell(col)
-    cell.fill = EXCEL_HEADER_FILL
-    cell.font = EXCEL_HEADER_FONT
-    cell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true }
-    cell.border = {
-      top: { style: 'thin', color: { argb: 'FF111827' } },
-      left: { style: 'thin', color: { argb: 'FF111827' } },
-      bottom: { style: 'thin', color: { argb: 'FF111827' } },
-      right: { style: 'thin', color: { argb: 'FF111827' } },
-    }
-  }
-}
-
-function autosizeColumns(sheet, widths) {
-  sheet.columns = widths.map((width) => ({ width }))
-}
-
 function addFilterMeta(sheet, report, startRow = 1) {
-  sheet.getCell(startRow, 1).value = 'Reliability Calculator Export'
+  sheet.getCell(startRow, 1).value = 'Reliability Analysis Export'
   sheet.getCell(startRow, 1).font = EXCEL_TITLE_FONT
   const filters = report.filters || {}
   const meta = [
@@ -762,7 +774,6 @@ function writePlantSummarySheet(workbook, report) {
   const headerRow = 4
   sheet.addRow([])
   sheet.addRow(headers)
-  styleHeaderRow(sheet, headerRow, headers.length)
 
   const left = [
     ['Equipment Included', plant.equipmentIncluded],
@@ -794,7 +805,7 @@ function writePlantSummarySheet(workbook, report) {
 
   sheet.addRow([])
   sheet.addRow([report.terminology || PLANT_SUMMARY_TERMINOLOGY])
-  autosizeColumns(sheet, [36, 18, 42, 18])
+  formatSheet(sheet, { headerRow, skipRows: [1, 2, sheet.rowCount], autoFilter: false })
 }
 
 function writeEquipmentDetailsSheet(workbook, report) {
@@ -821,7 +832,6 @@ function writeEquipmentDetailsSheet(workbook, report) {
   ]
   sheet.addRow([])
   sheet.addRow(headers)
-  styleHeaderRow(sheet, 4, headers.length)
 
   for (const row of report.equipmentRows || []) {
     sheet.addRow([
@@ -844,7 +854,7 @@ function writeEquipmentDetailsSheet(workbook, report) {
       row.operationalPct == null ? 'N/A' : row.operationalPct,
     ])
   }
-  autosizeColumns(sheet, [16, 24, 22, 18, 14, 12, 10, 14, 16, 12, 10, 12, 12, 12, 14, 12, 14])
+  formatSheet(sheet, { headerRow: 4, skipRows: [1, 2] })
 }
 
 function writeCalculationsSheet(workbook, report) {
@@ -852,17 +862,20 @@ function writeCalculationsSheet(workbook, report) {
   addFilterMeta(sheet, report, 1)
   const examples = report.calculationExamples || {}
   let rowCursor = 4
+  const headerRows = []
+  const titleRows = [1, 2]
 
   function writeBlock(title, rows) {
     sheet.getCell(rowCursor, 1).value = title
     sheet.getCell(rowCursor, 1).font = { ...EXCEL_TITLE_FONT, size: 12 }
+    titleRows.push(rowCursor)
     rowCursor += 1
     const headers = ['Metric', 'Formula', 'Example Substitution', 'Example Result']
     const headerExcelRow = sheet.getRow(rowCursor)
     headers.forEach((header, index) => {
       headerExcelRow.getCell(index + 1).value = header
     })
-    styleHeaderRow(sheet, rowCursor, headers.length)
+    headerRows.push(rowCursor)
     rowCursor += 1
     for (const row of rows || []) {
       const dataRow = sheet.getRow(rowCursor)
@@ -880,22 +893,33 @@ function writeCalculationsSheet(workbook, report) {
     : 'Equipment Example'
   writeBlock(equipmentTitle, examples.equipmentExample)
   writeBlock('Overall Plant Equipment Calculations', examples.plantExample)
-  autosizeColumns(sheet, [28, 48, 48, 22])
+  formatSheet(sheet, {
+    headerRow: headerRows[0] || 4,
+    headerRows,
+    skipRows: titleRows,
+    kinds: ['short', 'long', 'long', 'short'],
+    freeze: false,
+    autoFilter: false,
+  })
 }
 
-export async function buildReliabilityExcelExport(orgId, filters = {}) {
-  const report = await buildReliabilityReport(orgId, filters)
+export async function buildReliabilityWorkbookBuffer(report) {
   const workbook = new ExcelJS.Workbook()
   workbook.creator = 'MMS Pro'
   workbook.created = new Date()
   writePlantSummarySheet(workbook, report)
   writeEquipmentDetailsSheet(workbook, report)
   writeCalculationsSheet(workbook, report)
-  const buffer = Buffer.from(await workbook.xlsx.writeBuffer())
+  return Buffer.from(await workbook.xlsx.writeBuffer())
+}
+
+export async function buildReliabilityExcelExport(orgId, filters = {}) {
+  const report = await buildReliabilityReport(orgId, filters)
+  const buffer = await buildReliabilityWorkbookBuffer(report)
   const from = report.filters?.date_from || 'from'
   const to = report.filters?.date_to || 'to'
   return {
-    filename: `reliability-calculator-${from}-to-${to}.xlsx`,
+    filename: `reliability-analysis-${from}-to-${to}.xlsx`,
     buffer,
     report,
   }

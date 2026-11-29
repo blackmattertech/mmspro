@@ -60,7 +60,6 @@ export const MODULE_PHASE_CATALOGS = {
   warranty: [
     PHASE('in_warranty', 'In warranty', '#10B981'),
     PHASE('expiring_soon', 'Expiring soon', '#F59E0B'),
-    PHASE('expired', 'Expired', '#EF4444'),
     PHASE('out_of_warranty', 'Out of warranty', '#6B7280'),
   ],
 }
@@ -109,7 +108,6 @@ export const DEFAULT_STATUS_PHASE_MAPS = {
     in_warranty: 'in_warranty',
     active: 'in_warranty',
     expiring_soon: 'expiring_soon',
-    expired: 'expired',
     out_of_warranty: 'out_of_warranty',
   },
 }
@@ -145,7 +143,6 @@ export const WARRANTY_STATUS_KEYS = [
   { key: 'in_warranty', name: 'In warranty', color: '#10B981' },
   { key: 'active', name: 'Active', color: '#10B981' },
   { key: 'expiring_soon', name: 'Expiring soon', color: '#F59E0B' },
-  { key: 'expired', name: 'Expired', color: '#EF4444' },
   { key: 'out_of_warranty', name: 'Out of warranty', color: '#6B7280' },
 ]
 

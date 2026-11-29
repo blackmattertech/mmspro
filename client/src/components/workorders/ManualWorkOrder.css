@@ -975,6 +975,29 @@
   flex-shrink: 0;
 }
 
+.wo-section-journey__steps {
+  flex-wrap: wrap;
+  row-gap: 10px;
+}
+
+.wo-section-journey__step {
+  flex: 0 1 auto;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.wo-section-journey__actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+
 .wo-assignment__filters {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2060,6 +2083,13 @@
 .wo-assignment-actions__emp-sub {
   font-size: 12px;
   color: var(--color-gray-blue);
+}
+
+.wo-assignment-tech-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .wo-received-detail__fields {

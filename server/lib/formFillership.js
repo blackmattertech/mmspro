@@ -25,11 +25,21 @@ export function resolveFormActors({
   const orderToDeptId = record?.order_to_department_id
     || record?.assigned_department_id
     || null
+  const orderFromDeptId = record?.order_from_department_id || null
   const isOrderToDeptHead = Boolean(
     orderToDeptId
     && employeeDepartmentId
     && String(orderToDeptId) === String(employeeDepartmentId)
     && (isDepartmentHead || canApproveIncoming),
+  )
+  // Order From may edit the work request. On a work order they are view-only
+  // when their department is Order From and not also Order To.
+  const isOrderFromDepartment = Boolean(
+    String(formId || '').startsWith('work_orders.')
+    && orderFromDeptId
+    && employeeDepartmentId
+    && String(orderFromDeptId) === String(employeeDepartmentId)
+    && String(orderFromDeptId) !== String(orderToDeptId || ''),
   )
 
   const assigneeIds = new Set()
@@ -50,15 +60,57 @@ export function resolveFormActors({
     isOrgAdmin: Boolean(isOrgAdmin),
     isCreator,
     isOrderToDeptHead,
+    isOrderFromDepartment,
     isTechnician,
     isSupervisor: Boolean(isSupervisor || isOrgAdmin),
     isCreate: Boolean(isCreate),
   }
 }
 
+/**
+ * Approving Work Order is supervisor closeout only inside Order To.
+ * A named supervisor and org admin keep closeout on any department.
+ */
+export function resolveWorkOrderSupervisor({
+  isOrgAdmin = false,
+  canApproveWorkOrders = false,
+  profileId = null,
+  employeeDepartmentId = null,
+  record = null,
+} = {}) {
+  if (isOrgAdmin) return true
+  if (
+    record?.supervisor_id
+    && profileId
+    && String(record.supervisor_id) === String(profileId)
+  ) {
+    return true
+  }
+  const orderToDeptId = record?.order_to_department_id
+    || record?.assigned_department_id
+    || null
+  return Boolean(
+    canApproveWorkOrders
+    && orderToDeptId
+    && employeeDepartmentId
+    && String(orderToDeptId) === String(employeeDepartmentId),
+  )
+}
+
+/** Order From viewer who is not also executing the work order. */
+export function isOrderFromOnlyViewer(actors = {}) {
+  return Boolean(
+    actors?.isOrderFromDepartment
+    && !actors?.isOrgAdmin
+    && !actors?.isTechnician
+    && !actors?.isOrderToDeptHead,
+  )
+}
+
 export function canEditFilledBy(filledBy, actors = {}) {
   const role = normalizeFilledBy(filledBy)
   if (actors?.isOrgAdmin) return true
+  if (isOrderFromOnlyViewer(actors)) return false
   if (role === 'any') return true
   if (role === 'technician') return Boolean(actors?.isTechnician)
   if (role === 'creator') return Boolean(actors?.isCreator)
@@ -75,6 +127,7 @@ export function canEditFilledBy(filledBy, actors = {}) {
  * Work-request creators and bare module-update users are excluded.
  */
 export function canEditWorkOrderStatusProgressRemarks(actors = {}) {
+  if (isOrderFromOnlyViewer(actors)) return false
   return Boolean(
     actors?.isOrgAdmin
     || actors?.isTechnician
@@ -84,6 +137,7 @@ export function canEditWorkOrderStatusProgressRemarks(actors = {}) {
 
 /** Verify / close / return-for-rework. */
 export function canEditWorkOrderSupervisorStatus(actors = {}) {
+  if (isOrderFromOnlyViewer(actors)) return false
   return Boolean(
     actors?.isOrgAdmin
     || actors?.isSupervisor

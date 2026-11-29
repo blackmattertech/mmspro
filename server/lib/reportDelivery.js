@@ -1,7 +1,8 @@
 import { sendEmail } from '../services/email.js'
 import { getReportData, getReportFilterOptions, loadOrgLetterhead } from './reportService.js'
 import { buildActivityFilterValues, buildReportPdfBuffer, reportPdfFilename } from './reportPdf.js'
-import { buildReportCsv, reportCsvFilename } from './reportCsv.js'
+import { buildReportXlsx, reportXlsxFilename } from './reportXlsx.js'
+import { XLSX_CONTENT_TYPE } from '../shared/excelLayout.js'
 import { columnsForReport, filterReportColumns, getReportCatalog, resolveDateWindow, UNIFIED_REPORT_KEY } from './reportConstants.js'
 import { resolveReportExportColumns } from './reportCatalogEnrichment.js'
 import { getCustomReport } from './reportCustomService.js'
@@ -34,8 +35,8 @@ export async function buildReportExport({
   filters = {},
   columns: requestedColumns = [],
   now = new Date(),
-  /** @type {Array<'pdf'|'csv'>} */
-  formats = ['pdf', 'csv'],
+  /** @type {Array<'pdf'|'xlsx'>} */
+  formats = ['pdf', 'xlsx'],
 }) {
   const catalog = getReportCatalog(reportKey)
   if (!catalog) throw new Error(`Unknown report ${reportKey}`)
@@ -77,7 +78,7 @@ export async function buildReportExport({
 
   const period = periodLabel(report.filters.date_from, report.filters.date_to)
   const wantPdf = formats.includes('pdf')
-  const wantCsv = formats.includes('csv')
+  const wantXlsx = formats.includes('xlsx')
   const columnDefs = await resolveReportExportColumns(orgId, catalog.kind, columns)
   const activityFilters = wantPdf
     ? buildActivityFilterValues({
@@ -105,13 +106,15 @@ export async function buildReportExport({
       kind: report.kind,
     })
     : null
-  const csv = wantCsv
-    ? buildReportCsv({
+  const xlsx = wantXlsx
+    ? await buildReportXlsx({
       kind: report.kind,
       columns: columnDefs,
       rows: report.rows,
+      title,
+      period,
     })
-    : ''
+    : null
 
   return {
     report,
@@ -120,14 +123,14 @@ export async function buildReportExport({
     columns: columnDefs.map((col) => col.id),
     columnDefs,
     pdf,
-    csv,
+    xlsx,
     pdfFilename: reportPdfFilename(title, report.filters.date_from, report.filters.date_to),
-    csvFilename: reportCsvFilename(title, report.filters.date_from, report.filters.date_to),
+    xlsxFilename: reportXlsxFilename(title, report.filters.date_from, report.filters.date_to),
   }
 }
 
 export function buildEmailFromExport(exportBundle, { customBodyText = null } = {}) {
-  const { report, title, period, pdfFilename, csvFilename } = exportBundle
+  const { report, title, period, pdfFilename, xlsxFilename } = exportBundle
   const subject = `${report.org_name}: ${title} (${period})`
   const { htmlContent, textContent } = buildReportEmailContent({
     report,
@@ -135,7 +138,7 @@ export function buildEmailFromExport(exportBundle, { customBodyText = null } = {
     period,
     columns: exportBundle.columns,
     pdfFilename,
-    csvFilename,
+    xlsxFilename,
     customBodyText,
   })
   return { subject, htmlContent, textContent }
@@ -144,7 +147,7 @@ export function buildEmailFromExport(exportBundle, { customBodyText = null } = {
 export async function emailReportExport(exportBundle, recipients, { customBodyText = null } = {}) {
   const list = Array.isArray(recipients) ? recipients.filter(Boolean) : []
   if (!list.length) throw new Error('Add at least one recipient email')
-  const { report, pdf, csv, pdfFilename, csvFilename } = exportBundle
+  const { report, pdf, xlsx, pdfFilename, xlsxFilename } = exportBundle
   const { subject, htmlContent, textContent } = buildEmailFromExport(exportBundle, { customBodyText })
   const attachments = [
     {
@@ -153,9 +156,9 @@ export async function emailReportExport(exportBundle, recipients, { customBodyTe
       Base64Content: pdf.toString('base64'),
     },
     {
-      Filename: csvFilename,
-      ContentType: 'text/csv',
-      Base64Content: Buffer.from(csv, 'utf8').toString('base64'),
+      Filename: xlsxFilename,
+      ContentType: XLSX_CONTENT_TYPE,
+      Base64Content: Buffer.from(xlsx).toString('base64'),
     },
   ]
 
@@ -251,7 +254,7 @@ export async function previewReportEmail({
     }
     const period = from && to ? periodLabel(from, to) : 'Selected period'
     const pdfFilename = reportPdfFilename(title, from || 'preview', to || 'preview')
-    const csvFilename = reportCsvFilename(title, from || 'preview', to || 'preview')
+    const xlsxFilename = reportXlsxFilename(title, from || 'preview', to || 'preview')
     const report = {
       key: catalog.key,
       kind: catalog.kind,
@@ -273,7 +276,7 @@ export async function previewReportEmail({
       period,
       columns: resolvedColumns,
       pdfFilename,
-      csvFilename,
+      xlsxFilename,
     }, { customBodyText })
   }
 

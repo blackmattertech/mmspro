@@ -52,7 +52,8 @@ function itemHasContent(item) {
     || item.model_part_no
     || item.value != null
     || item.remarks
-    || item.purchase_date
+    || item.serial_number
+    || item.responsible_employee_id
     || item.make
     || item.po_number
     || item.po_date
@@ -88,7 +89,8 @@ export function normalizeWarrantyItems(items, options = {}) {
         model_part_no: trimOrNull(item.model_part_no),
         value: parseDecimal(item.value),
         remarks: clipRemarks(item.remarks),
-        purchase_date: parseDate(item.purchase_date),
+        serial_number: trimOrNull(item.serial_number),
+        responsible_employee_id: trimOrNull(item.responsible_employee_id),
         make: trimOrNull(item.make),
         po_number: trimOrNull(item.po_number),
         po_date: parseDate(item.po_date),
@@ -134,6 +136,23 @@ export function normalizeWarrantyItems(items, options = {}) {
       }
     })
     .filter(itemHasContent)
+}
+
+/**
+ * Who gets a warranty expiry alert when a responsible person is set (pure).
+ * People with an account get the in-app notification, which also emails them.
+ * People without an account get a direct email. Returns null when the person
+ * cannot be reached, so the caller falls back to the department/admin recipients.
+ * @param {{ profile_id?: string|null, email?: string|null, name?: string|null, is_active?: boolean }|null} employee
+ * @returns {{ profileIds: string[], email: { to: string, name: string }|null }|null}
+ */
+export function planResponsibleRecipients(employee) {
+  if (!employee || employee.is_active === false) return null
+  const profileId = trimOrNull(employee.profile_id)
+  if (profileId) return { profileIds: [profileId], email: null }
+  const to = trimOrNull(employee.email)
+  if (!to) return null
+  return { profileIds: [], email: { to, name: trimOrNull(employee.name) || to } }
 }
 
 /** Build recipient id set from already-loaded rows (pure; for unit tests). */

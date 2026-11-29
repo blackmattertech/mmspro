@@ -11,6 +11,7 @@ import {
   TEMPLATE_SHEET,
   VALID_VALUES_SHEET,
   applyTemplateDropdowns,
+  formatTemplateSheets,
   loadExcelWorkbook,
 } from './excelTemplate.js'
 
@@ -112,11 +113,6 @@ export async function buildEquipmentTemplate(orgId, { locationId } = {}) {
     ...extraNativeColumns(parents),
   ]
   templateSheet.addRow(headers)
-  templateSheet.getRow(1).font = { bold: true }
-  templateSheet.views = [{ state: 'frozen', ySplit: 1 }]
-  templateSheet.columns = headers.map((header) => ({
-    width: Math.max(16, Math.min(40, header.length + 6)),
-  }))
 
   const validSheet = workbook.addWorksheet(VALID_VALUES_SHEET)
   const validColumns = []
@@ -142,17 +138,13 @@ export async function buildEquipmentTemplate(orgId, { locationId } = {}) {
   pushValid('Active', YES_NO_VALUES)
 
   validSheet.addRow(validColumns.map((c) => c.header))
-  validSheet.getRow(1).font = { bold: true }
-  validSheet.views = [{ state: 'frozen', ySplit: 1 }]
   const maxRows = Math.max(0, ...validColumns.map((c) => c.values.length))
   for (let i = 0; i < maxRows; i++) {
     validSheet.addRow(validColumns.map((c) => c.values[i] ?? ''))
   }
-  validSheet.columns = validColumns.map((c) => ({
-    width: Math.max(18, Math.min(48, c.header.length + 10)),
-  }))
 
   applyTemplateDropdowns(templateSheet, headers, validColumns)
+  formatTemplateSheets({ templateSheet, templateColumns: headers, validSheet, validColumns: validColumns })
 
   const buffer = await workbook.xlsx.writeBuffer()
   return Buffer.from(buffer)

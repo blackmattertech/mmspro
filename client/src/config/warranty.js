@@ -22,13 +22,6 @@ export const WARRANTY_TABS = [
     segment: 'warranty-manager/soon-to-expired',
     icon: 'alarmCheck',
   },
-  {
-    id: 'expired',
-    status: 'expired',
-    label: 'Expired',
-    segment: 'warranty-manager/expired',
-    icon: 'calendar',
-  },
 ]
 
 export function isWarrantyTabActive(tabId, pathname) {
@@ -42,13 +35,10 @@ export function getWarrantyActiveTab(pathname) {
 export function warrantyTabEmptyHint(tabId, canCreate) {
   const createHint = canCreate ? ' Click "New Warranty" to add one.' : ''
   if (tabId === 'out-of-warranty') {
-    return `No records without a warranty end date.${createHint}`
+    return `No records without a warranty or with an expired warranty.${createHint}`
   }
   if (tabId === 'soon-to-expired') {
     return 'No warranties are due to expire in the next 30 days.'
-  }
-  if (tabId === 'expired') {
-    return 'No expired warranties.'
   }
   return `No warranties currently in coverage.${createHint}`
 }

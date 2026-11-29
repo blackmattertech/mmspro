@@ -251,12 +251,41 @@ export function applyCompanyOptionsToCatalog(formId, catalogFields, overlays) {
   })
 }
 
+function isJobNatureLayoutField(field) {
+  const id = String(field?.id || '')
+  const label = String(field?.label || '').trim().toLowerCase()
+  return field?.bindKey === 'job_nature'
+    || id === JOB_NATURE_FIELD_ID
+    || label === 'job nature'
+    || label === 'job natures'
+}
+
+/** Options saved on the work-request form's Job Nature dropdown (custom field id). */
+async function jobNatureOptionsFromSavedRequestLayout(orgId, overlays) {
+  const { data, error } = await supabaseAdmin
+    .from('org_form_layouts')
+    .select('layout')
+    .eq('org_id', orgId)
+    .eq('form_id', JOB_NATURE_FORM_ID)
+    .maybeSingle()
+  if (error || !data?.layout) return []
+  const options = []
+  for (const field of data.layout.fields || []) {
+    if (!isJobNatureLayoutField(field)) continue
+    const overlay = overlayFor(overlays, JOB_NATURE_FORM_ID, field.id)
+    options.push(...(overlay.length ? overlay : publicOptions(field.options || [])))
+  }
+  return options
+}
+
 export async function resolveJobNatureChoiceList(orgId) {
   const overlays = await loadFormFieldOptionOverlays(orgId, JOB_NATURE_FORM_ID)
   const overlay = overlayFor(overlays, JOB_NATURE_FORM_ID, JOB_NATURE_FIELD_ID)
   if (overlay.length) return overlay
   const named = await resolveJobNatureField(orgId)
-  return jobNatureOptionsFromField(named)
+  const fromMaster = jobNatureOptionsFromField(named)
+  if (fromMaster.length) return fromMaster
+  return jobNatureOptionsFromSavedRequestLayout(orgId, overlays)
 }
 
 async function loadCompanyWorkCenterOptions(orgId) {

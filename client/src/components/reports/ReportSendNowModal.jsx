@@ -42,7 +42,7 @@ export default function ReportSendNowModal({
         </div>
         <form className="company-modal__form" onSubmit={submit}>
           <p className="company-modal__hint">
-            Sends the saved custom report for the current period as PDF and CSV.
+            Sends the saved custom report for the current period as a PDF and an Excel file.
           </p>
           {error && <div className="company-alert" role="alert">{error}</div>}
           <div className="company-form__field company-form__field--full">

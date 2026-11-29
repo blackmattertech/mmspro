@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { supabaseAdmin } from '../../services/supabase.js'
-import { sendCsv } from '../../lib/listQuery.js'
+import { sendExcel } from '../../lib/listQuery.js'
 import { plainTextFromRich } from '../../lib/richText.js'
 import { TICKET_STATUSES } from '../../shared/supportTickets.js'
 import {
@@ -67,11 +67,11 @@ router.get('/tickets', async (req, res) => {
     const status = TICKET_STATUSES.some((row) => row.id === req.query.status) ? req.query.status : ''
     if (req.query.export === 'csv') {
       const result = await listTickets({ status, search: req.query.search, limit: 5000, offset: 0 })
-      return sendCsv(res, 'support-tickets.csv', result.tickets, [
+      return await sendExcel(res, 'support-tickets.xlsx', result.tickets, [
         { id: 'ticket_number', label: 'Ticket' },
         { label: 'Company', value: (row) => row.organizations?.name || '' },
         { id: 'subject', label: 'Subject' },
-        { label: 'Description', value: (row) => plainTextFromRich(row.description) },
+        { label: 'Description', kind: 'long', value: (row) => plainTextFromRich(row.description) },
         { id: 'category', label: 'Category' },
         { id: 'priority', label: 'Priority' },
         { id: 'status', label: 'Status' },

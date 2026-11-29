@@ -15,7 +15,7 @@ import PageBack from '../../components/shared/PageBack'
 import TableFilterToolbar from '../../components/shared/TableFilterToolbar'
 import TableEmptyRow from '../../components/shared/TableEmptyRow'
 import { DataColumnHead, ExportCsvButton, updateColumnFilter } from '../../components/shared/ListTableChrome'
-import { downloadClientCsv } from '../../lib/clientCsv'
+import { downloadClientExcel } from '../../lib/clientExcel'
 import {
   ACTIVE_STATUS_FILTER,
   TABLE_SORT_OPTIONS,
@@ -149,10 +149,6 @@ export default function OthersChecklists() {
       const needle = String(listFilters.fields).toLowerCase()
       list = list.filter((row) => String(row.field_count ?? 0).includes(needle))
     }
-    if (listFilters.version) {
-      const needle = String(listFilters.version).toLowerCase()
-      list = list.filter((row) => String(row.version || 1).includes(needle))
-    }
     return applyTableFilters(list, {
       sortBy,
       getName: (row) => row.name,
@@ -211,13 +207,12 @@ export default function OthersChecklists() {
               actions={(
                 <>
                   <ExportCsvButton
-                    onClick={() => downloadClientCsv('checklists.csv', filteredRows, [
+                    onClick={() => downloadClientExcel('checklists.xlsx', filteredRows, [
                       { label: 'Name', value: (row) => row.name },
                       { label: 'Forms', value: (row) => checklistFormLabels(row) },
                       { label: 'Description', value: (row) => row.description },
                       { label: 'Sections', value: (row) => row.section_count ?? 0 },
                       { label: 'Fields', value: (row) => row.field_count ?? 0 },
-                      { label: 'Version', value: (row) => row.version },
                       { label: 'Status', value: (row) => (row.is_active === false ? 'Inactive' : 'Active') },
                     ])}
                   />
@@ -262,14 +257,13 @@ export default function OthersChecklists() {
                       <DataColumnHead columnId="description" label="Description" filters={columnFilters} onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)} />
                       <DataColumnHead columnId="sections" label="Sections" filters={columnFilters} onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)} />
                       <DataColumnHead columnId="fields" label="Fields" filters={columnFilters} onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)} />
-                      <DataColumnHead columnId="version" label="Version" filters={columnFilters} onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)} />
                       <DataColumnHead columnId="status" label="Status" filters={columnFilters} onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)} />
                       {(canManage || canRemove) && <th>Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {filteredRows.length === 0 ? (
-                      <TableEmptyRow colSpan={(canManage || canRemove) ? 8 : 7}>
+                      <TableEmptyRow colSpan={(canManage || canRemove) ? 7 : 6}>
                         {rows.length === 0
                           ? 'No checklists yet. Create one to start building sections and fields.'
                           : 'No checklists match your search.'}
@@ -289,7 +283,6 @@ export default function OthersChecklists() {
                         <td>{row.description || '—'}</td>
                         <td>{row.section_count ?? 0}</td>
                         <td>{row.field_count ?? 0}</td>
-                        <td>v{row.version || 1}</td>
                         <td>{row.is_active === false ? 'Inactive' : 'Active'}</td>
                         {(canManage || canRemove) && (
                           <td>

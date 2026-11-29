@@ -21,7 +21,29 @@ function emitChange(onChange, nextValue, name) {
   })
 }
 
+/**
+ * Format buttons only react to a click the user made on the button itself.
+ * If an ancestor <label> wraps the editor, the browser forwards clicks anywhere in the
+ * field to the first button (Bold) as a synthetic click with no preceding mousedown/key
+ * press on that button. Those must never toggle formatting.
+ */
 function ToolbarButton({ active, disabled, onClick, className = '', title, children }) {
+  const pressedRef = useRef(false)
+
+  const markPressed = () => {
+    pressedRef.current = true
+  }
+
+  const handleClick = (event) => {
+    const pressed = pressedRef.current
+    pressedRef.current = false
+    if (!pressed) {
+      event.preventDefault()
+      return
+    }
+    onClick?.(event)
+  }
+
   return (
     <button
       type="button"
@@ -32,8 +54,20 @@ function ToolbarButton({ active, disabled, onClick, className = '', title, child
       aria-label={title}
       aria-pressed={active ? 'true' : 'false'}
       disabled={disabled}
-      onMouseDown={(e) => e.preventDefault()}
-      onClick={onClick}
+      onMouseDown={(e) => {
+        e.preventDefault()
+        markPressed()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') markPressed()
+      }}
+      onMouseLeave={() => {
+        pressedRef.current = false
+      }}
+      onBlur={() => {
+        pressedRef.current = false
+      }}
+      onClick={handleClick}
     >
       {children}
     </button>
@@ -99,6 +133,9 @@ const ExplicitItalic = Italic.extend({
 
 const ExplicitUnderline = Underline.extend({
   inclusive: false,
+  parseHTML() {
+    return [{ tag: 'u' }]
+  },
   addInputRules() {
     return []
   },
@@ -152,6 +189,10 @@ export default function RichTextEditor({
       strike: false,
       bold: false,
       italic: false,
+      // Registered explicitly below (ExplicitUnderline); never use StarterKit defaults.
+      underline: false,
+      // No auto-linking of typed or pasted URLs.
+      link: false,
     }),
     ExplicitBold,
     ExplicitItalic,
@@ -196,6 +237,9 @@ export default function RichTextEditor({
     editable,
     immediatelyRender: false,
     shouldRerenderOnTransaction: true,
+    // Formatting only happens through the toolbar: no markdown-style auto formatting.
+    enableInputRules: false,
+    enablePasteRules: false,
     editorProps: {
       attributes: {
         id: id || '',
@@ -215,6 +259,13 @@ export default function RichTextEditor({
           const current = editorRef.current
           if (!current) return false
           requestAnimationFrame(() => prunePhantomStoredMarks(current))
+          return false
+        },
+        // Leaving the field drops any toolbar-selected marks so they never carry over.
+        blur: () => {
+          const current = editorRef.current
+          if (!current) return false
+          hardResetFormattingUi(current)
           return false
         },
       },

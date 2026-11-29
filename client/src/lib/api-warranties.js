@@ -31,6 +31,11 @@ export function exportWarranties(params = {}) {
   })}`)
 }
 
+/** People who can be named responsible on a warranty (the user's department; admins see all). */
+export function getWarrantyResponsibleEmployees() {
+  return apiFetch('/api/warranties/responsible-employees')
+}
+
 export function getWarranty(id) {
   return apiFetch(`/api/warranties/${id}`)
 }

@@ -2,7 +2,13 @@ import { useEffect, useState } from 'react'
 import { useBackdropClose } from '../../hooks/useBackdropClose'
 import PageBack from '../shared/PageBack'
 import SpellcheckInput from '../shared/SpellcheckInput'
+import FilterableSelect from '../ui/FilterableSelect'
 import '../company/CompanyShared.css'
+
+const ACTIVE_OPTIONS = [
+  { value: '1', label: 'Active' },
+  { value: '0', label: 'Inactive' },
+]
 
 const DEFAULT_FORM = {
   name: '',
@@ -105,14 +111,13 @@ export default function OrgStatusEditModal({
 
             <label className="company-form__field">
               <span className="company-form__label">Active</span>
-              <select
-                className="company-form__input"
+              <FilterableSelect
+                className="company-form__input--select"
                 value={form.is_active === false ? '0' : '1'}
-                onChange={(e) => setField('is_active', e.target.value === '1')}
-              >
-                <option value="1">Active</option>
-                <option value="0">Inactive</option>
-              </select>
+                onChange={(next) => setField('is_active', next === '1')}
+                options={ACTIVE_OPTIONS}
+                allowEmpty={false}
+              />
             </label>
 
             <label className="company-form__field company-form__field--full">

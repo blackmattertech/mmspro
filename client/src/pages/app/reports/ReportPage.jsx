@@ -13,7 +13,7 @@ import { orgPath } from '../../../config/navigation'
 import {
   createCustomReport,
   deleteCustomReport,
-  downloadReportCsv,
+  downloadReportXlsx,
   downloadReportPdf,
   generateReadyReport,
   getCustomReport,
@@ -512,12 +512,12 @@ export default function ReportPage() {
     setError(null)
     setSuccess(null)
     try {
-      const file = kind === 'csv'
-        ? await downloadReportCsv(reportKey, downloadPayload())
+      const file = kind === 'xlsx'
+        ? await downloadReportXlsx(reportKey, downloadPayload())
         : await downloadReportPdf(reportKey, downloadPayload())
       downloadBlobFile({
         blob: file.blob,
-        filename: file.filename || (kind === 'csv' ? 'report.csv' : 'report.pdf'),
+        filename: file.filename || (kind === 'xlsx' ? 'report.xlsx' : 'report.pdf'),
       })
     } catch (err) {
       const message = err?.message || 'Could not download report'
@@ -609,7 +609,7 @@ export default function ReportPage() {
         customDirty={Boolean(selectedCustomId && customDirty)}
         hasColumns={selectedColumnIds.length > 0}
         onDownloadPdf={() => downloadFile('pdf')}
-        onDownloadCsv={() => downloadFile('csv')}
+        onDownloadXlsx={() => downloadFile('xlsx')}
         downloading={downloading}
         downloadDisabled={false}
         canDownload={Boolean(appliedFilters.from_date && appliedFilters.to_date)}

@@ -6,7 +6,7 @@ import {
   parseCatalogFilters,
   stripPrivateReportKeys,
 } from './reportCatalogEnrichment.js'
-import { orderedReportColumns } from './reportCsv.js'
+import { orderedReportColumns } from './reportXlsx.js'
 import { columnsForReport } from './reportConstants.js'
 
 test('parseCatalogFilters accepts JSON string and field: prefixes', () => {

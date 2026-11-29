@@ -136,6 +136,7 @@ export function PermissionsProvider({ children }) {
         ['work_orders', 'work-orders'],
         ['work_orders_scheduled', 'work-orders/scheduled'],
         ['logbook', 'logbook'],
+        ['reliability', 'reliability-analysis'],
         ['calendar', 'calendar'],
         ['warranty_manager', 'warranty-manager/in-warranty'],
         ['support_tickets', 'support'],
@@ -154,8 +155,6 @@ export function PermissionsProvider({ children }) {
         ['roles_access', 'configuration/roles'],
         ['approvals', 'configuration/approvals'],
         ['settings', 'configuration/settings'],
-        ['import', 'configuration/import'],
-        ['export', 'configuration/export'],
       ]
       for (const [moduleKey, segment] of order) {
         if (can(moduleKey, 'read')) return `/${orgSlug}/${segment}`

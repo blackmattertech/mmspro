@@ -43,8 +43,11 @@
   color: var(--color-dark-navy);
 }
 
-.admin-reports__filters input,
-.admin-reports__filters select {
+.admin-reports__filters .filterable-select__input {
+  padding-right: 36px;
+}
+
+.admin-reports__filters input {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid var(--color-light-gray-1);

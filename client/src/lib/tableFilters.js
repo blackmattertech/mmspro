@@ -61,7 +61,6 @@ export const WARRANTY_STATUS_OPTIONS = [
   { value: 'in_warranty', label: 'In Warranty' },
   { value: 'out_of_warranty', label: 'Out of warranty' },
   { value: 'expiring_soon', label: 'Soon to Expired' },
-  { value: 'expired', label: 'Expired' },
 ]
 
 export function matchesTableSearch(haystack, search) {
@@ -94,7 +93,7 @@ export function matchesWarrantyStatus(row, statusFilter) {
   if (Number.isNaN(end.getTime())) return status === 'out_of_warranty'
   const today = new Date()
   today.setHours(0, 0, 0, 0)
-  if (end < today) return status === 'expired'
+  if (end < today) return status === 'out_of_warranty'
   const soon = new Date(today)
   soon.setDate(soon.getDate() + 30)
   soon.setHours(23, 59, 59, 999)

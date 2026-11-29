@@ -10,6 +10,9 @@ export const CLONE_UNCHANGED_MESSAGE =
 export const CLONE_UNIQUE_KEY_MESSAGE =
   'This is a duplicate of the original record. Change the unique fields and at least one other detail before saving.'
 
+export const CLONE_SHORT_DESCRIPTION_MESSAGE =
+  'This is a duplicate of the original record. Change the short description before saving.'
+
 function isPlainObject(value) {
   return value != null && typeof value === 'object' && !Array.isArray(value)
 }
@@ -77,8 +80,12 @@ export function assertCloneChanged({
 } = {}) {
   if (!source || !next) return { ok: true }
 
+  const message = uniqueKeys.length === 1 && uniqueKeys[0] === 'short_description'
+    ? CLONE_SHORT_DESCRIPTION_MESSAGE
+    : CLONE_UNIQUE_KEY_MESSAGE
+
   if (uniqueKeys.length && uniqueKeysUnchanged(source, next, uniqueKeys)) {
-    return { ok: false, message: CLONE_UNIQUE_KEY_MESSAGE, reason: 'unique_key' }
+    return { ok: false, message, reason: 'unique_key' }
   }
 
   const keys = compareKeys.length
@@ -90,7 +97,7 @@ export function assertCloneChanged({
     ])].filter((key) => key !== 'id' && key !== 'clone_of_id')
 
   if (clonePayloadsEqual(source, next, keys)) {
-    return { ok: false, message: CLONE_UNCHANGED_MESSAGE, reason: 'unchanged' }
+    return { ok: false, message, reason: 'unchanged' }
   }
 
   if (uniqueKeys.length) {
@@ -138,40 +145,9 @@ export function buildCloneDraft(record, {
 
 /** Comparable fields for PM plan clone checks (name is the clone business key). */
 export const PM_PLAN_CLONE_UNIQUE_KEYS = ['name']
-export const PM_PLAN_CLONE_COMPARE_KEYS = [
-  'name',
-  'department_id',
-  'location_id',
-  'area_id',
-  'equipment_id',
-  'activity_type_id',
-  'work_center',
-  'priority',
-  'status',
-  'schedule_type',
-  'is_recurring',
-  'calendar_unit',
-  'every_n',
-  'weekdays',
-  'custom_interval',
-  'custom_unit',
-  'never_ends',
-  'start_date',
-  'end_date',
-  'grace_days',
-  'generate_before_days',
-  'last_reading',
-  'last_service_date',
-  'reading_interval',
-  'whichever_comes_first',
-  'checklist_template_id',
-  'contractor_vendor_id',
-  'estimated_labour_hours',
-  'estimated_duration_hours',
-  'required_tools',
-  'required_skills',
-  'technician_ids',
-]
+
+/** A changed plan name is enough. The rest of the plan may stay the same. */
+export const PM_PLAN_CLONE_COMPARE_KEYS = ['name']
 
 export class CloneUnchangedError extends Error {
   constructor(message = CLONE_UNCHANGED_MESSAGE) {

@@ -19,7 +19,7 @@ import TableColumnPicker from '../../components/shared/TableColumnPicker'
 import { DynamicPickerCells, DynamicPickerHeaders } from '../../components/shared/DynamicPickerCells'
 import TableFilterToolbar from '../../components/shared/TableFilterToolbar'
 import { DataColumnHead, ExportCsvButton, updateColumnFilter } from '../../components/shared/ListTableChrome'
-import { downloadClientCsv } from '../../lib/clientCsv'
+import { downloadClientExcel } from '../../lib/clientExcel'
 import '../../components/shared/ListTableChrome.css'
 import { useTablePagination } from '../../hooks/useTablePagination'
 import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
@@ -362,7 +362,7 @@ export default function RolesAccess() {
                 actions={(
                   <>
                     <ExportCsvButton
-                      onClick={() => downloadClientCsv('roles.csv', filteredRoles, [
+                      onClick={() => downloadClientExcel('roles.xlsx', filteredRoles, [
                         { label: 'Name', value: (row) => row.name },
                         { label: 'Description', value: (row) => row.description },
                         { label: 'Employees', value: (row) => row.employee_count || 0 },

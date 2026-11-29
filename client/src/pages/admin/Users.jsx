@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { getAdminUsers } from '../../lib/api'
 import { formatDisplayDate } from '../../lib/displayDate'
-import { downloadClientCsv } from '../../lib/clientCsv'
+import { downloadClientExcel } from '../../lib/clientExcel'
 import { ExportCsvButton } from '../../components/shared/ListTableChrome'
 import TablePagination from '../../components/shared/TablePagination'
 import { useTablePagination } from '../../hooks/useTablePagination'
@@ -37,7 +37,7 @@ export default function Users() {
           <p className="admin-page__subtitle">View all registered platform users</p>
         </div>
         <ExportCsvButton
-          onClick={() => downloadClientCsv('users.csv', users, [
+          onClick={() => downloadClientExcel('users.xlsx', users, [
             { label: 'Email', value: (row) => row.email },
             { label: 'Role', value: (row) => ROLE_LABELS[row.role] || row.role },
             { label: 'Organization', value: (row) => row.organizations?.name },

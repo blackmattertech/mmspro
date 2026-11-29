@@ -171,6 +171,20 @@ export function mergeBlankHierarchyValues(current, seeded, lockedIds = []) {
   return changed ? next : current
 }
 
+/**
+ * True when the selected asset was chosen for `departmentId`, so a department
+ * change that lands on the same department must not wipe it.
+ * `origin` is `{ equipmentId, departmentId }` recorded when the asset was set.
+ */
+export function assetBelongsToDepartment(origin, equipmentId, departmentId) {
+  return Boolean(
+    equipmentId
+    && departmentId
+    && origin?.equipmentId === equipmentId
+    && origin?.departmentId === departmentId,
+  )
+}
+
 /** Build form field values from a selected equipment row. */
 export function fieldValuesFromEquipment(row, allFields) {
   if (!row) return {}

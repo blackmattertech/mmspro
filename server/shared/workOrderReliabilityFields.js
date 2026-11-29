@@ -76,11 +76,64 @@ function resolveExecutionSectionId(layout) {
   return execution?.id || null
 }
 
+export const WO_ASSIGNMENT_SECTION_ID = 'system:wo_assign'
+export const JOB_NATURE_FIELD_ID = 'system:job_nature'
+export const WO_PRIORITY_FIELD_ID = 'system:priority'
+const WO_FROM_WORK_REQUEST_FORM_ID = 'work_orders.from_work_request'
+
+/**
+ * Work orders made from a work request let the Order To department change Job
+ * Nature while assigning. Saved layouts predate that field, so add it next to
+ * Priority. Idempotent by stable field id.
+ */
+export function ensureWorkOrderAssignmentJobNature(layout, formId) {
+  if (!layout || formId !== WO_FROM_WORK_REQUEST_FORM_ID) return layout
+  const fields = layout.fields || []
+  if (fields.some((field) => field.id === JOB_NATURE_FIELD_ID)) return layout
+  const priority = fields.find((field) => field.id === WO_PRIORITY_FIELD_ID)
+  const sectionId = priority?.sectionId
+    || ((layout.sections || []).some((section) => section.id === WO_ASSIGNMENT_SECTION_ID)
+      ? WO_ASSIGNMENT_SECTION_ID
+      : null)
+  if (!sectionId) return layout
+
+  const sectionFields = fields.filter((field) => field.sectionId === sectionId)
+  const insertOrder = priority
+    ? Number(priority.order) || 0
+    : (sectionFields.reduce((max, field) => Math.max(max, Number(field.order) || 0), -1) + 1)
+  const shifted = fields.map((field) => (
+    field.sectionId === sectionId && (Number(field.order) || 0) >= insertOrder
+      ? { ...field, order: (Number(field.order) || 0) + 1 }
+      : field
+  ))
+  return {
+    ...layout,
+    fields: [
+      ...shifted,
+      {
+        id: JOB_NATURE_FIELD_ID,
+        sectionId,
+        order: insertOrder,
+        colSpan: 25,
+        required: false,
+      },
+    ],
+  }
+}
+
 /**
  * Insert Operational Breakdown Hours + Active Repair Hours immediately after
  * Breakdown times on Work Order process layouts. Idempotent by stable field ids.
+ * Also ensures Job Nature on the Assignment section for work-request work orders.
  */
 export function ensureWorkOrderReliabilityFields(layout, formId) {
+  return ensureWorkOrderAssignmentJobNature(
+    ensureReliabilityFieldsOnly(layout, formId),
+    formId,
+  )
+}
+
+function ensureReliabilityFieldsOnly(layout, formId) {
   if (!layout || !isWorkOrderProcessFormId(formId)) return layout
   const existingIds = new Set((layout.fields || []).map((field) => field.id))
   const missing = RELIABILITY_CUSTOM_FIELDS.filter((field) => !existingIds.has(field.id))
@@ -256,20 +309,46 @@ export function isReliabilityCustomFieldId(fieldId) {
 
 const BREAKDOWN_COMPLETION_STATUSES = new Set(['completed', 'verified', 'closed'])
 
+const BREAKDOWN_ONLY_FIELD_IDS = new Set([
+  BREAKDOWN_TIMES_FIELD_ID,
+  OPERATIONAL_BREAKDOWN_HOURS_FIELD_ID,
+  ACTIVE_REPAIR_HOURS_FIELD_ID,
+])
+
 /**
- * Breakdown work orders must have Operational Breakdown Hours and Active Repair
- * Hours before complete / verified / closed.
+ * Breakdown Start / End / Hours, Operational Breakdown Hours and Active Repair
+ * Hours only apply when Job Nature is Breakdown. Returns the layout without them
+ * for any other job nature so they are neither shown nor required.
+ */
+export function gateBreakdownLayout(layout, isBreakdown) {
+  if (!layout || isBreakdown) return layout
+  const fields = layout.fields || []
+  const kept = fields.filter((field) => !BREAKDOWN_ONLY_FIELD_IDS.has(field.id))
+  return kept.length === fields.length ? layout : { ...layout, fields: kept }
+}
+
+/**
+ * Breakdown work orders must have Breakdown Start / End and the Operational
+ * Breakdown Hours and Active Repair Hours before complete / verified / closed.
+ * Other job natures need none of these.
  * Returns an error message or null.
  */
 export function validateBreakdownReliabilityHoursRequired({
   isBreakdown = false,
   status = null,
   values = {},
+  requireBreakdownTimes = false,
+  breakdownStartAt = null,
+  breakdownEndAt = null,
 } = {}) {
   if (!isBreakdown) return null
   if (!BREAKDOWN_COMPLETION_STATUSES.has(String(status || ''))) return null
 
   const missing = []
+  if (requireBreakdownTimes) {
+    if (!breakdownStartAt) missing.push('Breakdown Start')
+    if (!breakdownEndAt) missing.push('Breakdown End')
+  }
   const operational = parseNonNegativeNumber(values?.[OPERATIONAL_BREAKDOWN_HOURS_FIELD_ID])
   const active = parseNonNegativeNumber(values?.[ACTIVE_REPAIR_HOURS_FIELD_ID])
 
@@ -279,6 +358,11 @@ export function validateBreakdownReliabilityHoursRequired({
   if (active.empty || active.invalid || active.value == null) {
     missing.push('Active Repair Hours')
   }
-  if (!missing.length) return null
-  return `Complete required fields before marking completed: ${missing.join(', ')}.`
+  if (missing.length) {
+    return `Complete required fields before marking completed: ${missing.join(', ')}.`
+  }
+  if (requireBreakdownTimes && hoursBetween(breakdownStartAt, breakdownEndAt) == null) {
+    return 'Breakdown End must be after Breakdown Start.'
+  }
+  return null
 }

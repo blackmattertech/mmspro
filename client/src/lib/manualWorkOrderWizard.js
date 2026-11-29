@@ -55,7 +55,53 @@ export function manualWorkOrderSections(layout) {
     .filter((section) => sectionHasContent(layout, section))
 }
 
-/** Flat one-section steps (legacy helper). Prefer manualWorkOrderPages for the wizard UI. */
+/** Sections per wizard page: 1–3, then 4–5, then 6–7, then the same sizes again. */
+export const SECTION_PAGE_SIZES = [3, 2, 2]
+
+/**
+ * Club ordered steps into pages. Each page keeps every section in that club.
+ * Sizes repeat after the last group, so an 8th section starts the next page of 3.
+ */
+export function clubSectionPages(steps, groupSizes = SECTION_PAGE_SIZES) {
+  const source = steps || []
+  const sizes = (groupSizes || []).map((size) => Number(size)).filter((size) => size > 0)
+  if (!source.length) return []
+  if (!sizes.length) {
+    return source.map((step, index) => ({
+      id: index + 1,
+      key: step.key || step.sectionId || String(index + 1),
+      sectionId: step.sectionId || null,
+      sectionIds: step.sectionIds?.length
+        ? step.sectionIds
+        : (step.sectionId ? [step.sectionId] : []),
+      label: step.label || `Step ${index + 1}`,
+      items: [step],
+    }))
+  }
+
+  const pages = []
+  let cursor = 0
+  let sizeIndex = 0
+  while (cursor < source.length) {
+    const chunk = source.slice(cursor, cursor + sizes[sizeIndex % sizes.length])
+    cursor += chunk.length
+    sizeIndex += 1
+    const sectionIds = chunk.flatMap((step) => (
+      step.sectionIds?.length ? step.sectionIds : (step.sectionId ? [step.sectionId] : [])
+    ))
+    pages.push({
+      id: pages.length + 1,
+      key: chunk.map((step) => step.key || step.sectionId || step.label).join('+'),
+      sectionId: sectionIds[0] || null,
+      sectionIds,
+      label: chunk.map((step) => step.label).filter(Boolean).join(' · ') || `Step ${pages.length + 1}`,
+      items: chunk,
+    })
+  }
+  return pages
+}
+
+/** One wizard step per section that still has fields. */
 export function manualWorkOrderSteps(layout) {
   return manualWorkOrderSections(layout).map((section, index) => ({
     id: index + 1,

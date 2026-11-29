@@ -76,7 +76,7 @@ export default function ChecklistOptIn({
             onChange={onTemplateChange}
             options={visible}
             getOptionValue={(row) => row.id}
-            getOptionLabel={(row) => `${row.name}${row.version ? ` (v${row.version})` : ''}`}
+            getOptionLabel={(row) => row.name}
             placeholder="Select checklist"
             disabled={disabled}
             className="company-form__input--select"

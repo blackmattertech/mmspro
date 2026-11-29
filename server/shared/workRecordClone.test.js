@@ -62,7 +62,7 @@ test('manual WO: unchanged copy (row vs camelCase draft) is blocked', () => {
   assert.equal(result.reason, 'unique_key')
 })
 
-test('manual WO: new short description alone is not enough', () => {
+test('manual WO: a new short description alone is accepted', () => {
   const result = check(
     toManualWorkOrderCloneComparable,
     MANUAL_WO_CLONE_UNIQUE_KEYS,
@@ -70,8 +70,7 @@ test('manual WO: new short description alone is not enough', () => {
     manualRow,
     { ...manualRow, assigned_employee_ids: ['e1', 'e2'], short_description: 'Pump leak 2' },
   )
-  assert.equal(result.ok, false)
-  assert.equal(result.reason, 'unchanged')
+  assert.equal(result.ok, true)
 })
 
 test('manual WO: new short description plus another change passes', () => {
@@ -101,7 +100,7 @@ test('work request: unique key only enforced when source has a short description
       WORK_REQUEST_CLONE_UNIQUE_KEYS,
       WORK_REQUEST_CLONE_COMPARE_KEYS,
       source,
-      { ...source, short_description: 'Broken fan B', priority: 'high' },
+      { ...source, short_description: 'Broken fan B' },
     ).ok,
     true,
   )

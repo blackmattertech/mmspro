@@ -44,6 +44,8 @@ export default function EmployeeSelect({
   placeholder = 'None',
   disabled = false,
   searchPlaceholder = 'Search employee…',
+  /** When false, render only the control so a parent field can supply the label. */
+  asField = true,
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -106,9 +108,7 @@ export default function EmployeeSelect({
     setQuery('')
   }
 
-  return (
-    <label className="company-form__field">
-      {label && <span className="company-form__label">{label}</span>}
+  const control = (
       <div className="company-employee-select" ref={rootRef}>
         <button
           ref={triggerRef}
@@ -175,6 +175,14 @@ export default function EmployeeSelect({
           document.body,
         )}
       </div>
+  )
+
+  if (!asField) return control
+
+  return (
+    <label className="company-form__field">
+      {label && <span className="company-form__label">{label}</span>}
+      {control}
     </label>
   )
 }

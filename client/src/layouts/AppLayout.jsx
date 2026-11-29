@@ -1,8 +1,6 @@
 import { useEffect, useState, Suspense, lazy } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { NotificationsProvider } from '../hooks/useNotifications'
-import { ImportJobsProvider } from '../hooks/useImportJobs'
-import ImportJobsBanner from '../components/shared/ImportJobsBanner'
 import StartupPermissions from '../components/shared/StartupPermissions'
 import { useOrg } from '../hooks/useOrg'
 import Sidebar from '../components/layout/Sidebar'
@@ -77,51 +75,48 @@ export default function AppLayout() {
 
   return (
     <NotificationsProvider>
-      <ImportJobsProvider>
-          <div className={`app-shell ${collapsed ? 'app-shell--sidebar-collapsed' : ''} ${mobileNavOpen ? 'app-shell--mobile-nav-open' : ''}`}>
-            <Sidebar
-              collapsed={collapsed}
-              onToggle={() => setCollapsed((prev) => !prev)}
-              mobileOpen={mobileNavOpen}
-              onMobileClose={() => setMobileNavOpen(false)}
-            />
-            {mobileNavOpen && (
-              <button
-                type="button"
-                className="app-shell__nav-overlay"
-                aria-label="Close navigation"
-                onClick={() => setMobileNavOpen(false)}
+      <div className={`app-shell ${collapsed ? 'app-shell--sidebar-collapsed' : ''} ${mobileNavOpen ? 'app-shell--mobile-nav-open' : ''}`}>
+        <Sidebar
+          collapsed={collapsed}
+          onToggle={() => setCollapsed((prev) => !prev)}
+          mobileOpen={mobileNavOpen}
+          onMobileClose={() => setMobileNavOpen(false)}
+        />
+        {mobileNavOpen && (
+          <button
+            type="button"
+            className="app-shell__nav-overlay"
+            aria-label="Close navigation"
+            onClick={() => setMobileNavOpen(false)}
+          />
+        )}
+        <div className="app-shell__main">
+          <MobileTopBar
+            onMenuClick={() => setMobileNavOpen(true)}
+            menuOpen={mobileNavOpen}
+            onScan={openScanner}
+          />
+          <NotificationBell />
+          {scannerOpen && (
+            <Suspense fallback={null}>
+              <EquipmentScanner
+                key={scanSession}
+                notice={scanNotice}
+                onClose={() => setScannerOpen(false)}
+                onResult={handleScan}
               />
+            </Suspense>
+          )}
+          <StartupPermissions />
+          <RouteErrorBoundary
+            fallback={(error, reset) => (
+              <ErrorFallback error={error} onRetry={reset} variant="app" />
             )}
-            <div className="app-shell__main">
-              <MobileTopBar
-                onMenuClick={() => setMobileNavOpen(true)}
-                menuOpen={mobileNavOpen}
-                onScan={openScanner}
-              />
-              <NotificationBell />
-              {scannerOpen && (
-                <Suspense fallback={null}>
-                  <EquipmentScanner
-                    key={scanSession}
-                    notice={scanNotice}
-                    onClose={() => setScannerOpen(false)}
-                    onResult={handleScan}
-                  />
-                </Suspense>
-              )}
-              <ImportJobsBanner />
-              <StartupPermissions />
-              <RouteErrorBoundary
-                fallback={(error, reset) => (
-                  <ErrorFallback error={error} onRetry={reset} variant="app" />
-                )}
-              >
-                <Outlet />
-              </RouteErrorBoundary>
-            </div>
-          </div>
-      </ImportJobsProvider>
+          >
+            <Outlet />
+          </RouteErrorBoundary>
+        </div>
+      </div>
     </NotificationsProvider>
   )
 }

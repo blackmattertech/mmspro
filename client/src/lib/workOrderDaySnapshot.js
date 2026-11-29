@@ -1,4 +1,5 @@
 import { formatDisplayDate, formatDisplayTime } from './displayDate'
+import { DEFAULT_CURRENCY_CODE } from '../../../shared/currencies.js'
 
 export const DAILY_SNAPSHOT_ACTIVE_STATUSES = new Set([
   'assigned',
@@ -43,7 +44,7 @@ export function blankExecutionForm() {
     work_end_at: '',
     vendor_id: '',
     vendor_expense: '',
-    vendor_currency: 'USD',
+    vendor_currency: DEFAULT_CURRENCY_CODE,
     labour_count: '',
     breakdown_start_at: '',
     breakdown_end_at: '',

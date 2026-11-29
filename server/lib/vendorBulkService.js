@@ -5,6 +5,7 @@ import {
   TEMPLATE_SHEET,
   VALID_VALUES_SHEET,
   applyTemplateDropdowns,
+  formatTemplateSheets,
   loadExcelWorkbook,
 } from './excelTemplate.js'
 
@@ -79,11 +80,6 @@ export async function buildVendorsTemplate() {
 
   const templateSheet = workbook.addWorksheet(TEMPLATE_SHEET)
   templateSheet.addRow(TEMPLATE_COLUMNS)
-  templateSheet.getRow(1).font = { bold: true }
-  templateSheet.views = [{ state: 'frozen', ySplit: 1 }]
-  templateSheet.columns = TEMPLATE_COLUMNS.map((header) => ({
-    width: Math.max(16, Math.min(40, header.length + 6)),
-  }))
 
   const validSheet = workbook.addWorksheet(VALID_VALUES_SHEET)
   const validColumns = [
@@ -114,18 +110,14 @@ export async function buildVendorsTemplate() {
   ]
 
   validSheet.addRow(validColumns.map((col) => col.header))
-  validSheet.getRow(1).font = { bold: true }
-  validSheet.views = [{ state: 'frozen', ySplit: 1 }]
   const maxRows = Math.max(0, ...validColumns.map((col) => col.values.length))
   for (let i = 0; i < maxRows; i += 1) {
     validSheet.addRow(validColumns.map((col) => col.values[i] ?? ''))
   }
-  validSheet.columns = validColumns.map((col) => ({
-    width: Math.max(18, Math.min(52, col.header.length + 10)),
-  }))
 
   // City/State are selectable; format helper columns stay free text.
   applyTemplateDropdowns(templateSheet, TEMPLATE_COLUMNS, validColumns)
+  formatTemplateSheets({ templateSheet, templateColumns: TEMPLATE_COLUMNS, validSheet, validColumns: validColumns })
 
   const buffer = await workbook.xlsx.writeBuffer()
   return Buffer.from(buffer)

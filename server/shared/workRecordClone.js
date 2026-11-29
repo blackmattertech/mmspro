@@ -67,39 +67,8 @@ export function cloneUniqueKeysFor(source, candidateKeys = []) {
 
 export const MANUAL_WO_CLONE_UNIQUE_KEYS = ['short_description']
 
-export const MANUAL_WO_CLONE_COMPARE_KEYS = [
-  'short_description',
-  'problem_description',
-  'priority',
-  'equipment_id',
-  'work_center',
-  'special_instructions',
-  'assigned_department_id',
-  'assigned_location_id',
-  'assigned_employee_ids',
-  'is_breakdown',
-  'planned_start_at',
-  'planned_end_at',
-  'vendor_id',
-  'vendor_expense',
-  'labour_count',
-  'work_start_at',
-  'work_end_at',
-  'job_description',
-  'root_cause',
-  'action_taken',
-  'special_tools_used',
-  'safety_precautions',
-  'lessons_learned',
-  'execution_remarks',
-  'material_consumed',
-  'permit_required',
-  'permit_types',
-  'permit_number',
-  'permit_issue_at',
-  'permit_expiry_at',
-  'checklist_template_id',
-]
+/** A changed short description is enough. The rest of the work order may stay the same. */
+export const MANUAL_WO_CLONE_COMPARE_KEYS = ['short_description']
 
 export function toManualWorkOrderCloneComparable(record) {
   const problem = text(pick(record, 'problem_description', 'problemDescription'))
@@ -147,21 +116,8 @@ export function toManualWorkOrderCloneComparable(record) {
 
 export const WORK_REQUEST_CLONE_UNIQUE_KEYS = ['short_description']
 
-/**
- * order_from_department_id is intentionally excluded: for non-admins it is derived
- * from the requester's department, so it is not a user-driven change.
- */
-export const WORK_REQUEST_CLONE_COMPARE_KEYS = [
-  'short_description',
-  'problem_description',
-  'request_type',
-  'order_to_department_id',
-  'equipment_id',
-  'job_nature',
-  'priority',
-  'remarks',
-  'checklist_template_id',
-]
+/** A changed short description is enough. The rest of the request may stay the same. */
+export const WORK_REQUEST_CLONE_COMPARE_KEYS = ['short_description']
 
 export function toWorkRequestCloneComparable(record) {
   const priority = lowerText(pick(record, 'priority'))
@@ -253,7 +209,8 @@ function warrantyItemComparable(item) {
     model_part_no: text(pick(item, 'model_part_no')),
     value: numberish(pick(item, 'value')),
     remarks: text(pick(item, 'remarks')),
-    purchase_date: text(pick(item, 'purchase_date')),
+    serial_number: text(pick(item, 'serial_number')),
+    responsible_employee_id: text(pick(item, 'responsible_employee_id')),
     make: text(pick(item, 'make')),
     po_number: text(pick(item, 'po_number')),
     po_date: text(pick(item, 'po_date')),

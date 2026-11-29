@@ -67,7 +67,7 @@ function itemHasContent(item) {
     || item.model_part_no
     || item.value
     || item.remarks
-    || item.purchase_date
+    || item.serial_number
     || item.make
     || item.po_number
     || item.invoice_number
@@ -115,9 +115,9 @@ export function WarrantyDetailContent({ record }) {
             <DetailGrid>
               <DetailField label="Product / material" value={item.product_name} />
               <DetailField label="Model / part no." value={item.model_part_no} />
+              <DetailField label="Serial number" value={item.serial_number} />
               <DetailField label="Value" value={item.value} />
               <DetailField label="Make" value={item.make} />
-              <DetailField label="Purchase date" value={formatDate(item.purchase_date)} />
               <DetailField label="PO number" value={item.po_number} />
               <DetailField label="PO date" value={formatDate(item.po_date)} />
               <DetailField label="Invoice number" value={item.invoice_number} />
@@ -125,6 +125,7 @@ export function WarrantyDetailContent({ record }) {
               <DetailField label="Warranty start" value={formatDate(item.warranty_start)} />
               <DetailField label="Warranty end" value={formatDate(item.warranty_end)} />
               <DetailField label="Warranty period" value={formatPeriodMonths(item.warranty_period_months)} />
+              <DetailField label="Responsible person" value={item.responsible_employee?.name} />
               <DetailField label="Expiry notification" value={formatNotifyDays(item.expiry_notification_days)} />
               <DetailField label="Remarks" value={item.remarks} fullWidth />
             </DetailGrid>

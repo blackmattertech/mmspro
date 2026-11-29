@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { enforceNestedCloneOrThrow, enforceOptionClonesOrThrow } from './nestedClone.js'
+import { slugifyCloneKey } from '../shared/nestedClone.js'
+import { slugifyStatusKey } from './orgStatusDefaults.js'
 
 const source = { id: 'src', name: 'Lubrication', description: 'Grease' }
 const loadSource = async (id) => (id === 'src' ? source : null)
@@ -86,4 +88,10 @@ test('option clones: source must exist, label must change, labels unique within 
     nextOptions: ['Electrical', 'Electrical 2', 'Mechanical'],
     clones: [{ clone_of_id: 'Electrical', label: 'Electrical 2' }],
   })
+})
+
+test('slugifyCloneKey matches the server status key slug', () => {
+  for (const name of ['In Progress', '  Waiting parts!! ', 'A/B-C', '', '   !!!   ', 'x'.repeat(120)]) {
+    assert.equal(slugifyCloneKey(name), slugifyStatusKey(name))
+  }
 })

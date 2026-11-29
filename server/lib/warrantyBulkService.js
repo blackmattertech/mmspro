@@ -5,7 +5,7 @@ import {
   getWarrantyDetail,
 } from './warrantyService.js'
 import { buildWorkbook, loadExcelWorkbook, readTemplateRows } from './excelTemplate.js'
-import { loadFormMasters, optionalMatch } from './formBulkLookups.js'
+import { loadFormMasters, optionalMatch, requireMatch } from './formBulkLookups.js'
 import {
   WARRANTY_IMPORT_COLUMNS,
   formatRowSpan,
@@ -19,8 +19,16 @@ function vendorLabel(vendor) {
   return vendor.vendor_code ? `${vendor.name} (${vendor.vendor_code})` : vendor.name
 }
 
-export async function buildWarrantiesTemplate(orgId) {
+/** Employees a bulk import may name as responsible: one department, or everyone for admins. */
+function responsibleEmployees(masters, departmentId) {
+  return departmentId
+    ? masters.employees.filter((row) => row.department_id === departmentId)
+    : masters.employees
+}
+
+export async function buildWarrantiesTemplate(orgId, { departmentId = null } = {}) {
   const masters = await loadFormMasters(orgId)
+  const employees = responsibleEmployees(masters, departmentId)
   const vendor = masters.vendors[0]
   const vendorName = vendor ? vendorLabel(vendor) : 'Siemens'
   const shared = {
@@ -32,11 +40,17 @@ export async function buildWarrantiesTemplate(orgId) {
     'PO Date': '2026-01-15',
     'Invoice Number': 'INV-001',
     'Invoice Date': '2026-01-16',
+    'Responsible Person': employees[0]?.name || '',
   }
   return buildWorkbook(WARRANTY_IMPORT_COLUMNS, [
     {
       header: 'Vendor',
       values: masters.vendors.map((row) => vendorLabel(row)),
+    },
+    {
+      header: 'Employees',
+      values: employees.map((row) => (row.emp_id ? `${row.name} (${row.emp_id})` : row.name)),
+      appliesTo: ['Responsible Person'],
     },
     {
       header: 'How rows are grouped',
@@ -56,9 +70,9 @@ export async function buildWarrantiesTemplate(orgId) {
         'Model / P.No': 'G120-7.5',
         Value: '85000',
         Make: 'Siemens',
-        'Purchase Date': '2026-01-15',
-        'Warranty Start': '2026-01-15',
-        'Warranty End': '2027-01-14',
+        'Serial Number': 'SN-1001',
+        'Warranty Start': '2026-01-16',
+        'Warranty End': '2027-01-15',
         'Warranty Period (months)': '12',
         'Expiry Notification (days)': '30',
         Remarks: 'Main drive',
@@ -69,9 +83,9 @@ export async function buildWarrantiesTemplate(orgId) {
         'Model / P.No': 'KTP700',
         Value: '45000',
         Make: 'Siemens',
-        'Purchase Date': '2026-01-15',
-        'Warranty Start': '2026-01-15',
-        'Warranty End': '2028-01-14',
+        'Serial Number': 'SN-1002',
+        'Warranty Start': '2026-01-16',
+        'Warranty End': '2028-01-15',
         'Warranty Period (months)': '24',
         'Expiry Notification (days)': '30',
         Remarks: 'Operator panel',
@@ -82,9 +96,9 @@ export async function buildWarrantiesTemplate(orgId) {
         'Model / P.No': 'S7-1200',
         Value: '62000',
         Make: 'Siemens',
-        'Purchase Date': '2026-01-15',
-        'Warranty Start': '2026-01-15',
-        'Warranty End': '2027-07-14',
+        'Serial Number': 'SN-1003',
+        'Warranty Start': '2026-01-16',
+        'Warranty End': '2027-07-15',
         'Warranty Period (months)': '18',
         'Expiry Notification (days)': '30',
         Remarks: 'Controller',
@@ -133,13 +147,16 @@ function previewRow(group) {
   }
 }
 
-export async function bulkImportWarranties(orgId, buffer, { dryRun = false } = {}) {
+export async function bulkImportWarranties(orgId, buffer, { dryRun = false, departmentId = null } = {}) {
   const workbook = await loadExcelWorkbook(buffer)
   const rows = readTemplateRows(workbook, WARRANTY_IMPORT_COLUMNS)
   const masters = await loadFormMasters(orgId)
-  const plan = planWarrantyImport(rows, (value) => (
-    optionalMatch(masters.vendors, value, 'Vendor', ['name', 'vendor_code'])
-  ))
+  const employees = responsibleEmployees(masters, departmentId)
+  const plan = planWarrantyImport(
+    rows,
+    (value) => optionalMatch(masters.vendors, value, 'Vendor', ['name', 'vendor_code']),
+    (value) => requireMatch(employees, value, 'Responsible person', ['name', 'emp_id']),
+  )
 
   const groups = []
   let created = 0

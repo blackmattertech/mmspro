@@ -15,6 +15,9 @@ test('wantsBlobExport is false for explicit json/base64', () => {
 test('wantsBlobExport follows Accept pdf/csv over default', () => {
   assert.equal(wantsBlobExport({ headers: { accept: 'application/pdf' } }), true)
   assert.equal(wantsBlobExport({ headers: { accept: 'text/csv' } }), true)
+  assert.equal(wantsBlobExport({
+    headers: { accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  }), true)
   assert.equal(wantsBlobExport({ headers: { accept: 'application/json' } }), false)
 })
 

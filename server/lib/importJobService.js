@@ -67,6 +67,7 @@ function serializeImportJob(row) {
     progress_done: Number(row.progress_done || 0),
     progress_total: Number(row.progress_total || 0),
     progress_percent: (() => {
+      if (row.status === 'completed') return 100
       const total = Number(row.progress_total || 0)
       const done = Number(row.progress_done || 0)
       if (total <= 0) return null

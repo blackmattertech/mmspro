@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/supportTickets.js'
 import FormLabel from '../../components/shared/FormLabel'
 import PageBack from '../../components/shared/PageBack'
+import FilterableSelect from '../../components/ui/FilterableSelect'
 import { PriorityPill, StatusPill } from '../../components/support/TicketPills'
 import { SupportMessageBubble, SupportReplyComposer } from '../../components/support/SupportConversation'
 import {
@@ -208,21 +209,37 @@ export default function AdminSupportTicketDetail() {
               <form onSubmit={save}>
                 <label className="company-form__field">
                   <FormLabel>Status</FormLabel>
-                  <select className="company-form__input" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value })}>
-                    {TICKET_STATUSES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                  </select>
+                  <FilterableSelect
+                    className="company-form__input--select"
+                    value={form.status}
+                    onChange={(next) => setForm({ ...form, status: next })}
+                    options={TICKET_STATUSES}
+                    getOptionValue={(item) => item.id}
+                    getOptionLabel={(item) => item.label}
+                    allowEmpty={false}
+                  />
                 </label>
                 <label className="company-form__field">
                   <FormLabel>Priority</FormLabel>
-                  <select className="company-form__input" value={form.priority} onChange={(event) => setForm({ ...form, priority: event.target.value })}>
-                    {TICKET_PRIORITIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                  </select>
+                  <FilterableSelect
+                    className="company-form__input--select"
+                    value={form.priority}
+                    onChange={(next) => setForm({ ...form, priority: next })}
+                    options={TICKET_PRIORITIES}
+                    getOptionValue={(item) => item.id}
+                    getOptionLabel={(item) => item.label}
+                    allowEmpty={false}
+                  />
                 </label>
                 <label className="company-form__field">
                   <FormLabel>Category</FormLabel>
-                  <select className="company-form__input" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>
-                    {TICKET_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
-                  </select>
+                  <FilterableSelect
+                    className="company-form__input--select"
+                    value={form.category}
+                    onChange={(next) => setForm({ ...form, category: next })}
+                    options={TICKET_CATEGORIES}
+                    allowEmpty={false}
+                  />
                 </label>
                 <label className="company-form__field">
                   <FormLabel>Assigned specialist</FormLabel>

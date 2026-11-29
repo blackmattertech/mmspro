@@ -264,6 +264,10 @@
   font-size: 12px;
 }
 
+.int-field .filterable-select__input {
+  padding-right: 36px;
+}
+
 .int-field input,
 .int-field select,
 .int-field textarea,

@@ -153,7 +153,7 @@ export const ORG_RESET_TARGETS = [
     ],
     storage: [{ bucket: 'report-ready-assets', prefix: 'ready' }],
     sideEffectNotes: [
-      'Deletes generated PDF/CSV artifacts from Ready Reports storage.',
+      'Deletes generated PDF/Excel artifacts from Ready Reports storage.',
     ],
   },
   {

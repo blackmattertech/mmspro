@@ -6,13 +6,15 @@ export function reportsFetch(path, options = {}) {
 }
 
 function reportsBlob(path, body) {
-  const acceptsCsv = /\/csv(?:\?|$)/i.test(path)
+  const acceptsXlsx = /\/xlsx(?:\?|$)/i.test(path)
   return apiFetchBlob(`/api/reports${path}`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       // CORS-safelisted Accept selects binary on new servers; old servers ignore it and keep JSON.
-      Accept: acceptsCsv ? 'text/csv' : 'application/pdf',
+      Accept: acceptsXlsx
+        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        : 'application/pdf',
     },
     body: JSON.stringify(body || {}),
   })
@@ -70,8 +72,8 @@ export function downloadReportPdf(key, body) {
   return reportsBlob(`/${encodeURIComponent(key)}/pdf`, body)
 }
 
-export function downloadReportCsv(key, body) {
-  return reportsBlob(`/${encodeURIComponent(key)}/csv`, body)
+export function downloadReportXlsx(key, body) {
+  return reportsBlob(`/${encodeURIComponent(key)}/xlsx`, body)
 }
 
 export function generateReadyReport(key, body) {

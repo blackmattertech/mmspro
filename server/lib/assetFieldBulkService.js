@@ -11,6 +11,7 @@ import {
   TEMPLATE_SHEET,
   VALID_VALUES_SHEET,
   applyTemplateDropdowns,
+  formatTemplateSheets,
   loadExcelWorkbook,
 } from './excelTemplate.js'
 
@@ -116,26 +117,17 @@ async function buildWorkbook(templateColumns, rows, validColumns) {
 
   const templateSheet = workbook.addWorksheet(TEMPLATE_SHEET)
   templateSheet.addRow(templateColumns)
-  templateSheet.getRow(1).font = { bold: true }
-  templateSheet.views = [{ state: 'frozen', ySplit: 1 }]
   for (const row of rows) templateSheet.addRow(row)
-  templateSheet.columns = templateColumns.map((header) => ({
-    width: Math.max(16, Math.min(42, header.length + 8)),
-  }))
 
   const validSheet = workbook.addWorksheet(VALID_VALUES_SHEET)
   validSheet.addRow(validColumns.map((column) => column.header))
-  validSheet.getRow(1).font = { bold: true }
-  validSheet.views = [{ state: 'frozen', ySplit: 1 }]
   const maxRows = Math.max(0, ...validColumns.map((column) => column.values.length))
   for (let i = 0; i < maxRows; i++) {
     validSheet.addRow(validColumns.map((column) => column.values[i] ?? ''))
   }
-  validSheet.columns = validColumns.map((column) => ({
-    width: Math.max(18, Math.min(48, column.header.length + 10)),
-  }))
 
   applyTemplateDropdowns(templateSheet, templateColumns, validColumns)
+  formatTemplateSheets({ templateSheet, templateColumns: templateColumns, validSheet, validColumns: validColumns })
 
   const buffer = await workbook.xlsx.writeBuffer()
   return Buffer.from(buffer)

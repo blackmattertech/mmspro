@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { currencyByCode, normalizeCurrencyCode } from '../../shared/currencies.js'
 import { verifyAuth } from '../../middleware/auth.js'
 import { requireOrgAccess, assertOrgOwnership } from '../../middleware/orgAccess.js'
 import {
@@ -35,7 +36,7 @@ import {
   listEnvelope,
   parseListControls,
   sanitizeSearch,
-  sendCsv,
+  sendExcel,
 } from '../../lib/listQuery.js'
 import {
   applyActiveStatusTextFilter,
@@ -225,7 +226,12 @@ router.get('/', canReadCompany, async (req, res) => {
   if (error) return res.status(500).json({ error: error.message })
   const withLogo = await attachLogoSignedUrl(data)
   const { limits, usage } = await getOrgLimitsSummary(req.userProfile.org_id)
-  res.json({ ...withLogo, limits, usage })
+  res.json({
+    ...withLogo,
+    currency: normalizeCurrencyCode(withLogo?.currency),
+    limits,
+    usage,
+  })
 })
 
 function settingsPayload(row, moduleApprovals, { warrantyFallback = false } = {}) {
@@ -504,6 +510,14 @@ router.patch('/', canUpdateCompany, async (req, res) => {
     }
   }
 
+  if (updates.currency !== undefined) {
+    const code = String(updates.currency || '').trim().toUpperCase()
+    if (code && !currencyByCode(code)) {
+      return res.status(400).json({ error: 'Choose a currency from the list.' })
+    }
+    updates.currency = normalizeCurrencyCode(code)
+  }
+
   if (updates.logo_url !== undefined) {
     const path = updates.logo_url
     if (path === '' || path === null) {
@@ -688,7 +702,7 @@ router.get('/locations', canReadLocations, async (req, res) => {
   if (error) return res.status(500).json({ error: error.message })
   const withHeads = await attachLocationHeadsFromRoles(req.userProfile.org_id, data || [])
   if (controls.exportCsv) {
-    sendCsv(res, 'locations.csv', withHeads, [
+    await sendExcel(res, 'locations.xlsx', withHeads, [
       { label: 'Name', value: (row) => row.name },
       { label: 'Code', value: (row) => row.code },
       { label: 'City', value: (row) => row.city },
@@ -1119,7 +1133,7 @@ router.get('/departments', canReadDepartments, async (req, res) => {
   try {
     const enriched = await enrichDepartments(req.userProfile.org_id, data || [])
     if (controls.exportCsv) {
-      sendCsv(res, 'departments.csv', enriched, [
+      await sendExcel(res, 'departments.xlsx', enriched, [
         { label: 'Code', value: (row) => row.code },
         { label: 'Name', value: (row) => row.name },
         { label: 'Parent', value: (row) => row.parent?.name || '' },
@@ -1829,7 +1843,7 @@ router.get('/employees', canListEmployees, async (req, res) => {
 
   if (error) return res.status(500).json({ error: error.message })
   if (controls.exportCsv) {
-    sendCsv(res, 'employees.csv', data || [], [
+    await sendExcel(res, 'employees.xlsx', data || [], [
       { label: 'Emp ID', value: (row) => row.emp_id },
       { label: 'Employee Name', value: (row) => row.name },
       { label: 'Role', value: (row) => row.access_role?.name || '' },
@@ -2291,7 +2305,7 @@ router.get('/areas', canReadAreas, async (req, res) => {
   const { data, error, count } = await query
   if (error) return res.status(500).json({ error: error.message })
   if (controls.exportCsv) {
-    sendCsv(res, 'areas.csv', data || [], [
+    await sendExcel(res, 'areas.xlsx', data || [], [
       { label: 'Name', value: (row) => row.name },
       { label: 'Code', value: (row) => row.code },
       { label: 'Location', value: (row) => row.org_locations?.name || '' },
@@ -2688,7 +2702,7 @@ router.get('/work-centers', canReadWorkCenters, async (req, res) => {
   const { data, error, count } = await query
   if (error) return res.status(500).json({ error: error.message })
   if (controls.exportCsv) {
-    sendCsv(res, 'work-centers.csv', data || [], [
+    await sendExcel(res, 'work-centers.xlsx', data || [], [
       { label: 'Name', value: (row) => row.name },
       { label: 'Code', value: (row) => row.code },
       { label: 'Location', value: (row) => row.org_locations?.name || '' },

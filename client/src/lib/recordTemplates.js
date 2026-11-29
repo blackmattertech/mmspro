@@ -45,6 +45,15 @@ export function templateAssetFieldValues(payload) {
   return out
 }
 
+/**
+ * Order To for a work request built from a template. The asset's own department
+ * wins: the server only accepts assets that belong to Order To, so a stale saved
+ * department must not hide the template's asset.
+ */
+export function templateOrderToId(payload, equipment) {
+  return equipment?.department_id || payload?.order_to_department_id || ''
+}
+
 /** `navigate(path, { state: templateNavState(id) })` */
 export function templateNavState(templateFromId) {
   return { templateFromId }

@@ -472,10 +472,10 @@ function buildHeadlines({ modules, window, woRows, wrRows, pmRows, taskRows, dai
     inverse: true,
   })
   addStatic({
-    key: 'warranties.expired',
+    key: 'warranties.out_of_warranty',
     module: 'warranties',
-    label: 'Warranties expired',
-    value: kpiValue(warranties, 'expired'),
+    label: 'Warranties out of warranty',
+    value: kpiValue(warranties, 'out_of_warranty'),
     tone: 'red',
     inverse: true,
   })

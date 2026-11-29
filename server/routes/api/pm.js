@@ -6,7 +6,7 @@ import {
   requireAnyModulePermission,
   loadOrgPermissions,
 } from '../../middleware/modulePermission.js'
-import { listEnvelope, parseListControls, sendCsv } from '../../lib/listQuery.js'
+import { listEnvelope, parseListControls, sendExcel } from '../../lib/listQuery.js'
 import { withCatalogColumns } from '../../lib/csvExportColumns.js'
 import {
   listActivityTypes,
@@ -392,9 +392,9 @@ router.get('/plans', canRead, async (req, res) => {
       offset: page.offset,
     })
     if (controls.exportCsv) {
-      sendCsv(
+      await sendExcel(
         res,
-        'pm-plans.csv',
+        'pm-plans.xlsx',
         result.items,
         await withCatalogColumns(orgId, PM_PLAN_CSV_COLUMNS, { source: 'pm.plan' }),
       )

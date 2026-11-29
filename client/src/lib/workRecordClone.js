@@ -1,4 +1,4 @@
-import { assertCloneChanged } from './recordClone'
+import { assertCloneChanged } from './recordClone.js'
 
 export {
   cloneUniqueKeysFor,

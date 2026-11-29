@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import path from 'node:path'
 import {
   isRichTextEmpty,
   looksLikeHtml,
@@ -47,4 +50,75 @@ test('sanitizeRichText keeps bold/italic/underline; strips link highlight and si
   assert.match(cleaned, /Link/)
   assert.match(cleaned, /Highlight/)
   assert.match(cleaned, /Large/)
+})
+
+const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const editorSource = readFileSync(
+  path.join(srcDir, 'components/shared/RichTextEditor.jsx'),
+  'utf8',
+)
+
+function listJsx(dir) {
+  const out = []
+  for (const name of readdirSync(dir)) {
+    const full = path.join(dir, name)
+    if (statSync(full).isDirectory()) out.push(...listJsx(full))
+    else if (name.endsWith('.jsx')) out.push(full)
+  }
+  return out
+}
+
+test('RichTextEditor disables markdown input and paste rules', () => {
+  assert.match(editorSource, /enableInputRules:\s*false/)
+  assert.match(editorSource, /enablePasteRules:\s*false/)
+})
+
+test('RichTextEditor disables every StarterKit auto-format extension', () => {
+  const kit = editorSource.match(/StarterKit\.configure\(\{([\s\S]*?)\}\)/)
+  assert.ok(kit, 'StarterKit.configure block not found')
+  for (const key of ['bold', 'italic', 'underline', 'link', 'strike', 'code', 'heading']) {
+    assert.match(kit[1], new RegExp(`\\b${key}:\\s*false`), `StarterKit ${key} must be false`)
+  }
+})
+
+test('RichTextEditor marks only parse explicit tags, never CSS styles', () => {
+  assert.match(editorSource, /parseHTML\(\)\s*\{\s*return \[\{ tag: 'u' \}\]/)
+  assert.match(editorSource, /parseHTML\(\)\s*\{\s*return \[\{ tag: 'strong' \}, \{ tag: 'b' \}\]/)
+  assert.match(editorSource, /parseHTML\(\)\s*\{\s*return \[\{ tag: 'em' \}, \{ tag: 'i' \}\]/)
+})
+
+test('toolbar buttons ignore clicks not preceded by a press on the button itself', () => {
+  assert.match(editorSource, /pressedRef/)
+  assert.match(editorSource, /if \(!pressed\)\s*\{\s*event\.preventDefault\(\)\s*return/)
+})
+
+test('no <label> directly wraps a rich text SpellcheckInput', () => {
+  // A <label> forwards clicks to its first button (Bold in the toolbar) and toggles it.
+  const offenders = []
+  for (const file of listJsx(srcDir)) {
+    const source = readFileSync(file, 'utf8')
+    const labelBlocks = source.matchAll(/<label\b[^>]*>(?:(?!<\/label>)[\s\S])*<\/label>/g)
+    for (const block of labelBlocks) {
+      if (/<SpellcheckInput\b[^>]*\brichText\b/.test(block[0])) {
+        offenders.push(path.relative(srcDir, file))
+        break
+      }
+    }
+  }
+  assert.deepEqual(offenders, [])
+})
+
+test('rich text fields wrapped by local helpers do not render a <label>', () => {
+  for (const [file, helper] of [
+    ['components/tasks/TaskForm.jsx', 'FormField'],
+    ['components/workorders/WorkOrderLifecyclePanel.jsx', 'Field'],
+  ]) {
+    const source = readFileSync(path.join(srcDir, file), 'utf8')
+    const calls = source.matchAll(new RegExp(`<${helper}\\b(?:(?!<\\/${helper}>)[\\s\\S])*?<\\/${helper}>`, 'g'))
+    for (const call of calls) {
+      if (/<SpellcheckInput\b[^>]*\brichText\b/.test(call[0])) {
+        assert.match(call[0], /\bas="div"/, `${file}: ${helper} with rich text must use as="div"`)
+      }
+    }
+  }
 })

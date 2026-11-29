@@ -28,12 +28,16 @@ import {
   applyStatusSelection,
   listEnvelope,
   parseListControls,
-  sendCsv,
+  sendExcel,
 } from '../../lib/listQuery.js'
 import { withCatalogColumns } from '../../lib/csvExportColumns.js'
 import { formatDisplayDate } from '../../lib/displayDate.js'
 import { countStatusesViaRpc, parseStatusCountPayload, rpcJson, isMissingRpcError } from '../../lib/statusCounts.js'
-import { resolveProgressPercent } from '../../lib/statusProgress.js'
+import {
+  isCompletedProgressStatus,
+  lifecycleProgressPatchForTransition,
+  resolveProgressPercent,
+} from '../../lib/statusProgress.js'
 import { loadTimelineActors } from '../../lib/timelineActors.js'
 import { listOrgStatuses } from '../../lib/orgStatusService.js'
 import {
@@ -61,12 +65,46 @@ import {
   isWorkOrderAdminOnlyStatus,
 } from '../../lib/workOrderOrigin.js'
 import {
+  UNASSIGNED_EXCLUDED_STATUSES,
   isInOrderToTabScope,
   orderToTabOrFilter,
 } from '../../lib/workOrderTabVisibility.js'
+
+const UNASSIGNED_EXCLUDED_STATUS_LIST = [...UNASSIGNED_EXCLUDED_STATUSES]
+const IN_QUERY_CHUNK_SIZE = 200
+
+async function selectInChunks(ids, runChunk, chunkSize = IN_QUERY_CHUNK_SIZE) {
+  const unique = [...new Set((ids || []).filter(Boolean))]
+  if (!unique.length) return []
+  if (unique.length <= chunkSize) {
+    const { data, error } = await runChunk(unique)
+    if (error) throw error
+    return data || []
+  }
+  const batches = []
+  for (let i = 0; i < unique.length; i += chunkSize) {
+    batches.push(unique.slice(i, i + chunkSize))
+  }
+  const results = await Promise.all(batches.map(async (chunk) => {
+    const { data, error } = await runChunk(chunk)
+    if (error) throw error
+    return data || []
+  }))
+  return results.flat()
+}
+
+function hasOrderToTabAccess(employee, session) {
+  return Boolean(employee || session?.is_org_admin)
+}
 import { actorsFromRequest, loadFillershipRecord } from '../../lib/formFillershipRecord.js'
+import { isOrderFromOnlyViewer } from '../../lib/formFillership.js'
 import { listWorkOrderFollowUpTasks } from '../../lib/workOrderFollowUps.js'
-import { buildAssetHierarchy, ensureUserSelfCreatorAssigned } from '../../lib/workRequestService.js'
+import { resolveJobNatureChoiceList } from '../../lib/formFieldMasters.js'
+import {
+  applyAssignmentNatureChange,
+  buildAssetHierarchy,
+  ensureUserSelfCreatorAssigned,
+} from '../../lib/workRequestService.js'
 import {
   listWorkOrderDailyLogs,
   startWorkOrderDay,
@@ -393,57 +431,50 @@ async function getEmployeeByProfile(orgId, profileId, { email = null } = {}) {
   return byEmail || null
 }
 
-async function listReceivedWorkOrderIds(orgId, employee) {
-  if (!employee) return []
-
-  const ids = new Set()
-  const assigneeQuery = supabaseAdmin
-    .from('manual_work_order_assignees')
-    .select('work_order_id')
-    .eq('org_id', orgId)
-    .eq('employee_id', employee.id)
-
-  const { data, error } = await assigneeQuery
-  if (error) throw error
-  for (const row of data || []) ids.add(row.work_order_id)
-  return [...ids]
-}
-
 function receivedWorkOrderOrFilter(employee, _assigneeIds, { isLocationHead } = {}) {
   return orderToTabOrFilter(employee, { isLocationHead })
 }
 
 async function receivedVisibilityArgs(orgId, profile, employee, session) {
-  const profileId = profile?.id || profile
-  const isLocationHead = employee.location_id
+  const profileId = profile?.id || profile || null
+  const isOrgAdmin = Boolean(session?.is_org_admin)
+  const isLocationHead = employee?.location_id
     ? await isLocationHeadFor(orgId, employee, employee.location_id, session)
     : false
   return {
     p_org_id: orgId,
     p_profile_id: profileId,
-    p_employee_id: employee.id,
-    p_department_id: employee.department_id || null,
-    p_location_id: employee.location_id || null,
+    p_employee_id: employee?.id || null,
+    p_department_id: employee?.department_id || null,
+    p_location_id: employee?.location_id || null,
     p_is_location_head: Boolean(isLocationHead),
+    p_is_org_admin: isOrgAdmin,
   }
 }
 
-/** Legacy fallback when list RPC is missing — Order To (+ location head) All scope. */
-async function listVisibleReceivedWorkOrderIds(orgId, profile, employee, session, { status = 'all' } = {}) {
-  if (!employee) return []
-
-  const isLocationHead = employee.location_id
-    ? await isLocationHeadFor(orgId, employee, employee.location_id, session)
-    : false
-  const orFilter = receivedWorkOrderOrFilter(employee, [], { isLocationHead })
-  if (!orFilter) return []
+/** Legacy fallback when list RPC is missing — Order To (+ location head / org admin) All scope. */
+async function listVisibleReceivedWorkOrderIds(orgId, profile, employee, session, { status = 'all', excludeStatuses = ['draft'] } = {}) {
+  const isOrgAdmin = Boolean(session?.is_org_admin)
+  if (!employee && !isOrgAdmin) return []
 
   let query = supabaseAdmin
     .from('manual_work_orders')
     .select('id')
     .eq('org_id', orgId)
-    .or(orFilter)
+
+  if (!isOrgAdmin) {
+    const isLocationHead = employee?.location_id
+      ? await isLocationHeadFor(orgId, employee, employee.location_id, session)
+      : false
+    const orFilter = receivedWorkOrderOrFilter(employee, [], { isLocationHead })
+    if (!orFilter) return []
+    query = query.or(orFilter)
+  }
+
   query = excludeScheduledWorkOrders(query)
+  for (const excluded of excludeStatuses || []) {
+    query = query.neq('status', excluded)
+  }
   query = applyWorkOrderStatusFilter(query, status)
 
   const { data, error } = await query
@@ -452,14 +483,18 @@ async function listVisibleReceivedWorkOrderIds(orgId, profile, employee, session
 }
 
 async function listUnassignedOrderToWorkOrderIds(orgId, profile, employee, session, { status = 'all' } = {}) {
-  const allIds = await listVisibleReceivedWorkOrderIds(orgId, profile, employee, session, { status })
+  const allIds = await listVisibleReceivedWorkOrderIds(orgId, profile, employee, session, {
+    status,
+    excludeStatuses: UNASSIGNED_EXCLUDED_STATUS_LIST,
+  })
   if (!allIds.length) return []
-  const { data: assignees, error } = await supabaseAdmin
-    .from('manual_work_order_assignees')
-    .select('work_order_id')
-    .eq('org_id', orgId)
-    .in('work_order_id', allIds)
-  if (error) throw error
+  const assignees = await selectInChunks(allIds, (chunk) => (
+    supabaseAdmin
+      .from('manual_work_order_assignees')
+      .select('work_order_id')
+      .eq('org_id', orgId)
+      .in('work_order_id', chunk)
+  ))
   const taken = new Set((assignees || []).map((row) => row.work_order_id))
   return allIds.filter((id) => !taken.has(id))
 }
@@ -470,6 +505,7 @@ function buildOrderToListRpcArgs(orgId, profile, employee, session, {
   offset = 0,
   search = null,
   controls = null,
+  defaultExcludeStatuses = ['draft'],
 } = {}) {
   const listControls = controls || {}
   return receivedVisibilityArgs(orgId, profile, employee, session).then((visibility) => ({
@@ -480,7 +516,7 @@ function buildOrderToListRpcArgs(orgId, profile, employee, session, {
     p_offset: offset,
     p_exclude_statuses: listControls.statuses?.length
       ? []
-      : (listControls.excludeStatuses?.length ? listControls.excludeStatuses : ['draft']),
+      : (listControls.excludeStatuses?.length ? listControls.excludeStatuses : defaultExcludeStatuses),
     p_statuses: listControls.statuses?.length ? listControls.statuses : [],
     p_sort: listControls.sort || null,
     p_sort_dir: listControls.sortDir || 'desc',
@@ -489,7 +525,7 @@ function buildOrderToListRpcArgs(orgId, profile, employee, session, {
 }
 
 async function pageVisibleReceivedWorkOrderIds(orgId, profile, employee, session, options = {}) {
-  if (!employee) return { ids: [], total: 0 }
+  if (!hasOrderToTabAccess(employee, session)) return { ids: [], total: 0 }
   const { limit = 50, offset = 0, status = 'all' } = options
   const args = await buildOrderToListRpcArgs(orgId, profile, employee, session, options)
 
@@ -511,9 +547,22 @@ async function pageVisibleReceivedWorkOrderIds(orgId, profile, employee, session
 }
 
 async function pageUnassignedOrderToWorkOrderIds(orgId, profile, employee, session, options = {}) {
-  if (!employee) return { ids: [], total: 0 }
-  const { limit = 50, offset = 0, status = 'all' } = options
-  const args = await buildOrderToListRpcArgs(orgId, profile, employee, session, options)
+  if (!hasOrderToTabAccess(employee, session)) return { ids: [], total: 0 }
+  const { limit = 50, offset = 0, status = 'all', controls = null } = options
+  const mergedControls = controls
+    ? {
+        ...controls,
+        excludeStatuses: [...new Set([
+          ...(controls.excludeStatuses || []),
+          ...UNASSIGNED_EXCLUDED_STATUS_LIST,
+        ])],
+      }
+    : null
+  const args = await buildOrderToListRpcArgs(orgId, profile, employee, session, {
+    ...options,
+    controls: mergedControls,
+    defaultExcludeStatuses: UNASSIGNED_EXCLUDED_STATUS_LIST,
+  })
 
   const { data, error } = await supabaseAdmin.rpc('list_unassigned_order_to_work_order_ids', args)
   if (error) {
@@ -533,7 +582,7 @@ async function pageUnassignedOrderToWorkOrderIds(orgId, profile, employee, sessi
 }
 
 async function countVisibleReceivedWorkOrders(orgId, profile, employee, session, { status = 'all' } = {}) {
-  if (!employee) return 0
+  if (!hasOrderToTabAccess(employee, session)) return 0
 
   const args = {
     ...(await receivedVisibilityArgs(orgId, profile, employee, session)),
@@ -552,12 +601,12 @@ async function countVisibleReceivedWorkOrders(orgId, profile, employee, session,
 }
 
 async function countUnassignedOrderToWorkOrders(orgId, profile, employee, session, { status = 'all' } = {}) {
-  if (!employee) return 0
+  if (!hasOrderToTabAccess(employee, session)) return 0
 
   const args = {
     ...(await receivedVisibilityArgs(orgId, profile, employee, session)),
     p_status: status || 'all',
-    p_exclude_statuses: ['draft'],
+    p_exclude_statuses: UNASSIGNED_EXCLUDED_STATUS_LIST,
   }
 
   const { data, error } = await supabaseAdmin.rpc('count_unassigned_order_to_work_orders', args)
@@ -570,14 +619,15 @@ async function countUnassignedOrderToWorkOrders(orgId, profile, employee, sessio
   return Number(data) || 0
 }
 
-/** All / Unassigned detail gate: Order To department or location head. */
+/** All / Unassigned detail gate: Order To department, location head, or org admin. */
 async function employeeCanViewReceivedWorkOrder(orgId, employee, workOrder, _profile, session) {
-  if (!employee || !workOrder) return false
+  const isOrgAdmin = Boolean(session?.is_org_admin)
+  if ((!employee && !isOrgAdmin) || !workOrder) return false
   if (isScheduledWorkOrder(workOrder)) return false
-  const isLocationHead = workOrder.assigned_location_id
+  const isLocationHead = (employee && workOrder.assigned_location_id)
     ? await isLocationHeadFor(orgId, employee, workOrder.assigned_location_id, session)
     : false
-  return isInOrderToTabScope(employee, workOrder, { isLocationHead })
+  return isInOrderToTabScope(employee, workOrder, { isLocationHead, isOrgAdmin })
 }
 
 async function validateAssignedDepartment(orgId, departmentId, locationId, { fallbackLocationId = null } = {}) {
@@ -859,26 +909,26 @@ async function syncWorkOrderAssignees(orgId, workOrderId, employeeIds) {
 async function loadAssigneesForWorkOrders(orgId, workOrderIds, { withPhotos = true } = {}) {
   if (!workOrderIds.length) return new Map()
 
-  const { data, error } = await supabaseAdmin
-    .from('manual_work_order_assignees')
-    .select(`
-      work_order_id,
-      employee_id,
-      org_employees(
-        id,
-        name,
-        emp_id,
-        photo_url,
-        location_id,
-        department_id,
-        org_locations!location_id(id, name),
-        departments!department_id(id, name)
-      )
-    `)
-    .eq('org_id', orgId)
-    .in('work_order_id', workOrderIds)
-
-  if (error) throw error
+  const data = await selectInChunks(workOrderIds, (chunk) => (
+    supabaseAdmin
+      .from('manual_work_order_assignees')
+      .select(`
+        work_order_id,
+        employee_id,
+        org_employees(
+          id,
+          name,
+          emp_id,
+          photo_url,
+          location_id,
+          department_id,
+          org_locations!location_id(id, name),
+          departments!department_id(id, name)
+        )
+      `)
+      .eq('org_id', orgId)
+      .in('work_order_id', chunk)
+  ))
 
   const byWorkOrder = new Map()
   const photoPaths = []
@@ -1017,7 +1067,7 @@ const SOURCE_LABELS = {
 const WO_CSV_COLUMNS = [
   { label: 'WO #', value: (row) => row.wo_number || '' },
   { label: 'Short description', value: (row) => row.short_description || row.summary || '' },
-  { label: 'Problem description', value: (row) => row.problem_description || '' },
+  { label: 'Problem description', kind: 'long', value: (row) => row.problem_description || '' },
   { label: 'Status', value: (row) => row.status || '' },
   { label: 'Priority', value: (row) => row.priority || '' },
   { label: 'Progress %', value: (row) => row.progress_percent ?? '' },
@@ -1033,8 +1083,8 @@ const WO_CSV_COLUMNS = [
   { label: 'Department', value: (row) => row.assigned_department?.name || '' },
   { label: 'Source', value: (row) => SOURCE_LABELS[row.source_type] || row.source_type || '' },
   { label: 'Job nature', value: (row) => row.job_nature || '' },
-  { label: 'Special instructions', value: (row) => row.special_instructions || '' },
-  { label: 'Job description', value: (row) => row.job_description || '' },
+  { label: 'Special instructions', kind: 'long', value: (row) => row.special_instructions || '' },
+  { label: 'Job description', kind: 'long', value: (row) => row.job_description || '' },
   { label: 'Work permits', value: (row) => [row.permit_required ? 'Required' : '', row.permit_number, ...(Array.isArray(row.permit_types) ? row.permit_types : [])].filter(Boolean).join(', ') },
   { label: 'Planned start', value: (row) => row.planned_start_at || '' },
   { label: 'Planned end', value: (row) => row.planned_end_at || '' },
@@ -1052,7 +1102,16 @@ function applyWorkOrderStatusFilter(query, status) {
   return query.eq('status', normalized)
 }
 
+const ORDER_FROM_READ_ONLY_MESSAGE = 'Order From can view this work order. Only Order To or an assigned technician can change it.'
+
 async function assertWorkOrderEditor(req, workOrderId) {
+  const actors = await actorsForWorkOrder(req, workOrderId)
+  if (isOrderFromOnlyViewer(actors)) {
+    const err = new Error(ORDER_FROM_READ_ONLY_MESSAGE)
+    err.status = 403
+    throw err
+  }
+
   const session = req.orgPermissions
   const canEdit = session?.is_org_admin
     || hasModulePermission(session, 'work_orders', 'update')
@@ -1092,6 +1151,7 @@ function assignmentDetailsFromBody(body) {
   if (!body || typeof body !== 'object') return patch
   if (body.work_center !== undefined) patch.work_center = body.work_center || null
   if (body.priority !== undefined) patch.priority = body.priority || null
+  // job_nature is saved on the work request (see applyAssignmentNatureChange), not on the work order.
   if (body.planned_start_at !== undefined) patch.planned_start_at = body.planned_start_at || null
   if (body.planned_end_at !== undefined) patch.planned_end_at = body.planned_end_at || null
   if (body.special_instructions !== undefined) patch.special_instructions = body.special_instructions || null
@@ -1102,10 +1162,12 @@ async function attachSummaries(_orgId, workOrders) {
   const wrIds = [...new Set((workOrders || []).map((row) => row.work_request_id).filter(Boolean))]
   let wrDescriptions = new Map()
   if (wrIds.length) {
-    const { data } = await supabaseAdmin
-      .from('work_requests')
-      .select('id, short_description, request_number, job_nature, is_breakdown')
-      .in('id', wrIds)
+    const data = await selectInChunks(wrIds, (chunk) => (
+      supabaseAdmin
+        .from('work_requests')
+        .select('id, short_description, request_number, job_nature, is_breakdown')
+        .in('id', chunk)
+    ))
     wrDescriptions = new Map((data || []).map((row) => [row.id, row]))
   }
 
@@ -1128,11 +1190,17 @@ async function attachSummaries(_orgId, workOrders) {
 async function attachFieldValues(rows) {
   const ids = rows.map((row) => row.id).filter(Boolean)
   if (!ids.length) return rows
-  const { data, error } = await supabaseAdmin
-    .from('manual_work_order_values')
-    .select('work_order_id, field_id, value_text')
-    .in('work_order_id', ids)
-  if (error) return rows
+  let data = []
+  try {
+    data = await selectInChunks(ids, (chunk) => (
+      supabaseAdmin
+        .from('manual_work_order_values')
+        .select('work_order_id, field_id, value_text')
+        .in('work_order_id', chunk)
+    ))
+  } catch {
+    return rows
+  }
   const byWorkOrder = new Map()
   for (const value of data || []) {
     const text = String(value.value_text || '').trim()
@@ -1247,49 +1315,39 @@ async function countReceivedWorkOrdersByStatus(orgId, profile, employee, session
   )
 }
 
-async function listReceivedWorkOrders(orgId, profile, {
-  status = 'all',
-  limit = 50,
-  offset = 0,
-  search = null,
-  session = null,
-  controls = null,
-} = {}) {
-  const employee = await getEmployeeByProfile(orgId, profile?.id, { email: profile?.email })
-  if (!employee) return listEnvelope([], { total: 0, limit, offset, status_counts: [] })
-
-  const [{ ids, total }, status_counts] = await Promise.all([
-    pageVisibleReceivedWorkOrderIds(
-      orgId,
-      profile,
-      employee,
-      session,
-      { status, limit, offset, search, controls },
-    ),
-    countReceivedWorkOrdersByStatus(orgId, profile, employee, session, { search }),
-  ])
-  if (!ids.length) return listEnvelope([], { total, limit, offset, status_counts })
-
-  const { data, error } = await supabaseAdmin
-    .from('manual_work_orders')
-    .select(WO_LIST_SELECT)
-    .eq('org_id', orgId)
-    .in('id', ids)
-
-  if (error) throw error
-  const rows = await buildWorkOrderListResponse(orgId, data || [])
-  const byId = new Map(rows.map((row) => [row.id, row]))
-  const ordered = ids.map((id) => byId.get(id)).filter(Boolean)
-  return listEnvelope(ordered, { total, limit, offset, status_counts })
+async function countUnassignedWorkOrdersByStatus(orgId, profile, employee, session, { search = null } = {}) {
+  try {
+    const args = {
+      ...(await receivedVisibilityArgs(orgId, profile, employee, session)),
+      p_search: search ? String(search).trim() || null : null,
+    }
+    const payload = await rpcJson('count_unassigned_order_to_work_orders_by_status', args)
+    return parseStatusCountPayload(payload)
+  } catch (err) {
+    if (!isMissingRpcError(err)) throw err
+  }
+  const allUnassigned = await listUnassignedOrderToWorkOrderIds(orgId, profile, employee, session, { status: 'all' })
+  return tallyStatusesForWorkOrderIds(orgId, allUnassigned, { search })
 }
 
-async function tallyStatusesForWorkOrderIds(orgId, ids, { search = null } = {}) {
-  if (!ids.length) return []
+async function countAssignedByMeWorkOrdersByStatus(orgId, employee, { search = null } = {}) {
+  if (!employee?.id) return []
+  try {
+    const payload = await rpcJson('count_assigned_to_me_work_orders_by_status', {
+      p_org_id: orgId,
+      p_employee_id: employee.id,
+      p_search: search ? String(search).trim() || null : null,
+    })
+    return parseStatusCountPayload(payload)
+  } catch (err) {
+    if (!isMissingRpcError(err)) throw err
+  }
   let query = supabaseAdmin
     .from('manual_work_orders')
-    .select('status')
+    .select('status, manual_work_order_assignees!inner(employee_id)')
     .eq('org_id', orgId)
-    .in('id', ids)
+    .eq('manual_work_order_assignees.org_id', orgId)
+    .eq('manual_work_order_assignees.employee_id', employee.id)
     .neq('status', 'draft')
   query = excludeScheduledWorkOrders(query)
   query = applyIlikeSearch(query, search, ['wo_number', 'short_description', 'problem_description'])
@@ -1304,17 +1362,115 @@ async function tallyStatusesForWorkOrderIds(orgId, ids, { search = null } = {}) 
   return [...map.entries()].map(([status, count]) => ({ status, count }))
 }
 
-/** Assigned to Me badge — WOs where I am an assignee. */
+async function countManualCreatedAssignedWorkOrdersByStatus(orgId, profileId, employee, { search = null } = {}) {
+  if (!profileId || !employee?.id) return []
+  try {
+    const payload = await rpcJson('count_manual_created_assigned_work_orders_by_status', {
+      p_org_id: orgId,
+      p_profile_id: profileId,
+      p_employee_id: employee.id,
+      p_search: search ? String(search).trim() || null : null,
+    })
+    return parseStatusCountPayload(payload)
+  } catch (err) {
+    if (!isMissingRpcError(err)) throw err
+  }
+  let query = supabaseAdmin
+    .from('manual_work_orders')
+    .select('status, manual_work_order_assignees!inner(employee_id)')
+    .eq('org_id', orgId)
+    .eq('created_by', profileId)
+    .eq('manual_work_order_assignees.org_id', orgId)
+    .eq('manual_work_order_assignees.employee_id', employee.id)
+    .neq('status', 'draft')
+  query = onlyManualOriginWorkOrders(query)
+  query = applyIlikeSearch(query, search, ['wo_number', 'short_description', 'problem_description'])
+  const { data, error } = await query
+  if (error) throw error
+  const map = new Map()
+  for (const row of data || []) {
+    const key = String(row.status || '')
+    if (!key) continue
+    map.set(key, (map.get(key) || 0) + 1)
+  }
+  return [...map.entries()].map(([status, count]) => ({ status, count }))
+}
+
+async function listReceivedWorkOrders(orgId, profile, {
+  status = 'all',
+  limit = 50,
+  offset = 0,
+  search = null,
+  session = null,
+  controls = null,
+} = {}) {
+  const employee = await getEmployeeByProfile(orgId, profile?.id, { email: profile?.email })
+  if (!hasOrderToTabAccess(employee, session)) {
+    return listEnvelope([], { total: 0, limit, offset, status_counts: [] })
+  }
+
+  const [{ ids, total }, status_counts] = await Promise.all([
+    pageVisibleReceivedWorkOrderIds(
+      orgId,
+      profile,
+      employee,
+      session,
+      { status, limit, offset, search, controls },
+    ),
+    countReceivedWorkOrdersByStatus(orgId, profile, employee, session, { search }),
+  ])
+  if (!ids.length) return listEnvelope([], { total, limit, offset, status_counts })
+
+  const data = await selectInChunks(ids, (chunk) => (
+    supabaseAdmin
+      .from('manual_work_orders')
+      .select(WO_LIST_SELECT)
+      .eq('org_id', orgId)
+      .in('id', chunk)
+  ))
+
+  const rows = await buildWorkOrderListResponse(orgId, data || [])
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const ordered = ids.map((id) => byId.get(id)).filter(Boolean)
+  return listEnvelope(ordered, { total, limit, offset, status_counts })
+}
+
+async function tallyStatusesForWorkOrderIds(orgId, ids, { search = null } = {}) {
+  if (!ids.length) return []
+  const data = await selectInChunks(ids, (chunk) => {
+    let query = supabaseAdmin
+      .from('manual_work_orders')
+      .select('status')
+      .eq('org_id', orgId)
+      .in('id', chunk)
+      .neq('status', 'draft')
+    query = excludeScheduledWorkOrders(query)
+    query = applyIlikeSearch(query, search, ['wo_number', 'short_description', 'problem_description'])
+    return query
+  })
+  const map = new Map()
+  for (const row of data || []) {
+    const key = String(row.status || '')
+    if (!key) continue
+    map.set(key, (map.get(key) || 0) + 1)
+  }
+  return [...map.entries()].map(([status, count]) => ({ status, count }))
+}
+
+function stripJoinedAssignees(rows) {
+  return (rows || []).map(({ manual_work_order_assignees: _joined, ...rest }) => rest)
+}
+
+/** Assigned to Me badge — WOs where I am an assignee (bounded SQL join, no .in() URL list). */
 async function countAssignedByMe(orgId, profile, { status = 'all' } = {}) {
   const employee = await getEmployeeByProfile(orgId, profile?.id || profile, { email: profile?.email })
   if (!employee) return 0
-  const myIds = await listReceivedWorkOrderIds(orgId, employee)
-  if (!myIds.length) return 0
   let query = supabaseAdmin
     .from('manual_work_orders')
-    .select('id', { count: 'exact', head: true })
+    .select('id, manual_work_order_assignees!inner(employee_id)', { count: 'exact', head: true })
     .eq('org_id', orgId)
-    .in('id', myIds)
+    .eq('manual_work_order_assignees.org_id', orgId)
+    .eq('manual_work_order_assignees.employee_id', employee.id)
   query = excludeScheduledWorkOrders(query)
   query = applyWorkOrderStatusFilter(query, status)
   query = query.neq('status', 'draft')
@@ -1333,15 +1489,13 @@ async function listAssignedByMeWorkOrders(orgId, profile, {
   const employee = await getEmployeeByProfile(orgId, profile?.id || profile, { email: profile?.email })
   if (!employee) return listEnvelope([], { total: 0, limit, offset, status_counts: [] })
 
-  const myIds = await listReceivedWorkOrderIds(orgId, employee)
-  if (!myIds.length) return listEnvelope([], { total: 0, limit, offset, status_counts: [] })
-
   const searchColumns = ['wo_number', 'short_description', 'problem_description']
   let query = supabaseAdmin
     .from('manual_work_orders')
-    .select(WO_LIST_SELECT, { count: 'exact' })
+    .select(`${WO_LIST_SELECT}, manual_work_order_assignees!inner(employee_id)`, { count: 'exact' })
     .eq('org_id', orgId)
-    .in('id', myIds)
+    .eq('manual_work_order_assignees.org_id', orgId)
+    .eq('manual_work_order_assignees.employee_id', employee.id)
   query = excludeScheduledWorkOrders(query)
   query = applyIlikeSearch(query, search, searchColumns)
   query = applyWorkOrderStatusFilter(query, status)
@@ -1350,10 +1504,10 @@ async function listAssignedByMeWorkOrders(orgId, profile, {
 
   const [{ data: workOrders, error, count }, status_counts] = await Promise.all([
     query,
-    tallyStatusesForWorkOrderIds(orgId, myIds, { search }),
+    countAssignedByMeWorkOrdersByStatus(orgId, employee, { search }),
   ])
   if (error) throw error
-  const rows = await buildWorkOrderListResponse(orgId, workOrders || [])
+  const rows = await buildWorkOrderListResponse(orgId, stripJoinedAssignees(workOrders))
   return listEnvelope(rows, { total: count || 0, limit, offset, status_counts })
 }
 
@@ -1366,7 +1520,9 @@ async function listUnassignedWorkOrders(orgId, profile, {
   controls = null,
 } = {}) {
   const employee = await getEmployeeByProfile(orgId, profile?.id, { email: profile?.email })
-  if (!employee) return listEnvelope([], { total: 0, limit, offset, status_counts: [] })
+  if (!hasOrderToTabAccess(employee, session)) {
+    return listEnvelope([], { total: 0, limit, offset, status_counts: [] })
+  }
 
   const [{ ids, total }, status_counts] = await Promise.all([
     pageUnassignedOrderToWorkOrderIds(
@@ -1376,17 +1532,17 @@ async function listUnassignedWorkOrders(orgId, profile, {
       session,
       { status, limit, offset, search, controls },
     ),
-    listUnassignedOrderToWorkOrderIds(orgId, profile, employee, session, { status: 'all' })
-      .then((allUnassigned) => tallyStatusesForWorkOrderIds(orgId, allUnassigned, { search })),
+    countUnassignedWorkOrdersByStatus(orgId, profile, employee, session, { search }),
   ])
   if (!ids.length) return listEnvelope([], { total, limit, offset, status_counts })
 
-  const { data, error } = await supabaseAdmin
-    .from('manual_work_orders')
-    .select(WO_LIST_SELECT)
-    .eq('org_id', orgId)
-    .in('id', ids)
-  if (error) throw error
+  const data = await selectInChunks(ids, (chunk) => (
+    supabaseAdmin
+      .from('manual_work_orders')
+      .select(WO_LIST_SELECT)
+      .eq('org_id', orgId)
+      .in('id', chunk)
+  ))
   const rows = await buildWorkOrderListResponse(orgId, data || [])
   const byId = new Map(rows.map((row) => [row.id, row]))
   const ordered = ids.map((id) => byId.get(id)).filter(Boolean)
@@ -1404,16 +1560,14 @@ async function listManualCreatedAssignedWorkOrders(orgId, profile, {
   const employee = await getEmployeeByProfile(orgId, profileId, { email: profile?.email })
   if (!employee) return listEnvelope([], { total: 0, limit, offset, status_counts: [] })
 
-  const myIds = await listReceivedWorkOrderIds(orgId, employee)
-  if (!myIds.length) return listEnvelope([], { total: 0, limit, offset, status_counts: [] })
-
   const searchColumns = ['wo_number', 'short_description', 'problem_description']
   let query = supabaseAdmin
     .from('manual_work_orders')
-    .select(WO_LIST_SELECT, { count: 'exact' })
+    .select(`${WO_LIST_SELECT}, manual_work_order_assignees!inner(employee_id)`, { count: 'exact' })
     .eq('org_id', orgId)
     .eq('created_by', profileId)
-    .in('id', myIds)
+    .eq('manual_work_order_assignees.org_id', orgId)
+    .eq('manual_work_order_assignees.employee_id', employee.id)
   query = onlyManualOriginWorkOrders(query)
   query = applyIlikeSearch(query, search, searchColumns)
   query = applyWorkOrderStatusFilter(query, status)
@@ -1422,22 +1576,10 @@ async function listManualCreatedAssignedWorkOrders(orgId, profile, {
 
   const [{ data, error, count }, status_counts] = await Promise.all([
     query,
-    (async () => {
-      let statusQuery = supabaseAdmin
-        .from('manual_work_orders')
-        .select('id')
-        .eq('org_id', orgId)
-        .eq('created_by', profileId)
-        .in('id', myIds)
-        .neq('status', 'draft')
-      statusQuery = onlyManualOriginWorkOrders(statusQuery)
-      const { data: rows, error: statusError } = await statusQuery
-      if (statusError) throw statusError
-      return tallyStatusesForWorkOrderIds(orgId, (rows || []).map((row) => row.id), { search })
-    })(),
+    countManualCreatedAssignedWorkOrdersByStatus(orgId, profileId, employee, { search }),
   ])
   if (error) throw error
-  const rows = await buildWorkOrderListResponse(orgId, data || [])
+  const rows = await buildWorkOrderListResponse(orgId, stripJoinedAssignees(data))
   return listEnvelope(rows, { total: count || 0, limit, offset, status_counts })
 }
 
@@ -1445,14 +1587,13 @@ async function countManualCreatedAssigned(orgId, profile) {
   const profileId = profile?.id || profile
   const employee = await getEmployeeByProfile(orgId, profileId, { email: profile?.email })
   if (!employee) return 0
-  const myIds = await listReceivedWorkOrderIds(orgId, employee)
-  if (!myIds.length) return 0
   let query = supabaseAdmin
     .from('manual_work_orders')
-    .select('id', { count: 'exact', head: true })
+    .select('id, manual_work_order_assignees!inner(employee_id)', { count: 'exact', head: true })
     .eq('org_id', orgId)
     .eq('created_by', profileId)
-    .in('id', myIds)
+    .eq('manual_work_order_assignees.org_id', orgId)
+    .eq('manual_work_order_assignees.employee_id', employee.id)
     .neq('status', 'draft')
   query = onlyManualOriginWorkOrders(query)
   const { count, error } = await query
@@ -1701,6 +1842,7 @@ async function loadWorkOrderDetail(orgId, workOrderId, { employee = null, profil
     source_type: displaySourceType,
     source_type_raw: workOrder.source_type,
     job_nature: jobNature,
+    job_nature_options: workOrder.work_request_id ? await resolveJobNatureChoiceList(orgId) : [],
     work_request_id: workOrder.work_request_id || null,
     work_request_number: workRequestNumber,
     work_request: workRequestSnapshot,
@@ -2108,8 +2250,8 @@ router.post('/manual', canCreateWorkOrders, async (req, res) => {
         status,
         wo_number: woNumber,
         source_type: 'manual',
-        // No stage workflow — a completed manual WO is fully done.
-        progress_percent: status === 'completed' ? 100 : (status === 'draft' ? 0 : null),
+        // Completed / terminal manual WOs always start at 100% progress.
+        progress_percent: isCompletedProgressStatus(status) ? 100 : (status === 'draft' ? 0 : null),
         created_by: userId,
         supervisor_id: userId,
         assigned_department_id: departmentAssignment?.assigned_department_id || null,
@@ -2202,8 +2344,15 @@ router.patch('/manual/:id/assignment', canApproveWorkOrders, assertOrgOwnership(
   const claimSelf = Boolean(req.body?.claim_self)
 
   try {
+    const assignmentActors = await actorsForWorkOrder(req, workOrderId)
+    if (isOrderFromOnlyViewer(assignmentActors)) {
+      return res.status(403).json({ error: ORDER_FROM_READ_ONLY_MESSAGE })
+    }
+
     const employee = await getEmployeeByProfile(orgId, profileId, { email: req.userProfile.email })
-    if (!employee) return res.status(403).json({ error: 'No employee profile linked to your account' })
+    if (!employee && (claimSelf || !req.orgPermissions?.is_org_admin)) {
+      return res.status(403).json({ error: 'No employee profile linked to your account' })
+    }
 
     const { data: workOrder, error: woError } = await supabaseAdmin
       .from('manual_work_orders')
@@ -2222,14 +2371,17 @@ router.patch('/manual/:id/assignment', canApproveWorkOrders, assertOrgOwnership(
       return res.status(400).json({ error: 'Only assigned work orders can be reassigned' })
     }
 
-    const isLH = await isLocationHeadFor(
-      orgId,
-      employee,
-      workOrder.assigned_location_id,
-      req.orgPermissions,
-    )
+    const isLH = employee
+      ? await isLocationHeadFor(
+          orgId,
+          employee,
+          workOrder.assigned_location_id,
+          req.orgPermissions,
+        )
+      : false
     const atLocation = Boolean(
-      workOrder.assigned_location_id
+      employee?.location_id
+      && workOrder.assigned_location_id
       && workOrder.assigned_location_id === employee.location_id,
     )
 
@@ -2252,6 +2404,10 @@ router.patch('/manual/:id/assignment', canApproveWorkOrders, assertOrgOwnership(
       const current = (await loadAssigneesForWorkOrders(orgId, [workOrderId])).get(workOrderId) || []
       const ids = [...new Set([...current.map((a) => a.id), employee.id])]
       const promoted = await applyTechnicianAssignment(orgId, profileId, workOrder, ids)
+      await applyAssignmentNatureChange(orgId, profileId, workOrder, {
+        jobNature: req.body?.job_nature,
+        priority: req.body?.priority,
+      })
 
       const assignmentPatch = {}
       if (req.body?.work_center !== undefined) assignmentPatch.work_center = req.body.work_center || null
@@ -2317,6 +2473,11 @@ router.patch('/manual/:id/assignment', canApproveWorkOrders, assertOrgOwnership(
         })
         : null
 
+      await applyAssignmentNatureChange(orgId, profileId, workOrder, {
+        jobNature: req.body?.job_nature,
+        priority: req.body?.priority,
+      })
+
       const updates = {
         assigned_department_id: departmentAssignment?.assigned_department_id ?? null,
         assigned_location_id: departmentAssignment?.assigned_location_id || workOrder.assigned_location_id,
@@ -2351,6 +2512,10 @@ router.patch('/manual/:id/assignment', canApproveWorkOrders, assertOrgOwnership(
         locationId: workOrder.assigned_location_id,
         departmentId: workOrder.assigned_department_id,
       })
+      await applyAssignmentNatureChange(orgId, profileId, workOrder, {
+        jobNature: req.body?.job_nature,
+        priority: req.body?.priority,
+      })
       await applyTechnicianAssignment(orgId, profileId, workOrder, employeeIds)
       const details = assignmentDetailsFromBody(req.body)
       if (Object.keys(details).length) {
@@ -2373,6 +2538,7 @@ router.patch('/manual/:id/assignment', canApproveWorkOrders, assertOrgOwnership(
 router.patch('/manual/:id/values', canUpdateWorkOrders, assertOrgOwnership('manual_work_orders'), async (req, res) => {
   const orgId = req.userProfile.org_id
   try {
+    await assertWorkOrderEditor(req, req.params.id)
     const { data: existing, error: loadError } = await supabaseAdmin
       .from('manual_work_orders')
       .select('id, status')
@@ -2512,6 +2678,7 @@ router.patch('/manual/:id', canUpdateWorkOrders, assertOrgOwnership('manual_work
   const workOrderId = req.params.id
 
   try {
+    await assertWorkOrderEditor(req, workOrderId)
     const { data: existing, error: loadError } = await supabaseAdmin
       .from('manual_work_orders')
       .select('id, status, wo_number, assigned_department_id, assigned_location_id, source_type')
@@ -2582,8 +2749,12 @@ router.patch('/manual/:id', canUpdateWorkOrders, assertOrgOwnership('manual_work
       assigned_location_id: departmentAssignment?.assigned_location_id || assignedLocationId || null,
       updated_at: new Date().toISOString(),
     }
-    if (nextStatus === 'completed') updates.progress_percent = 100
-    else if (nextStatus === 'draft' && existing.status !== 'draft') updates.progress_percent = 0
+    const transitionProgress = lifecycleProgressPatchForTransition({
+      previousStatus: existing.status,
+      nextStatus,
+      existingProgressPercent: existing.progress_percent,
+    })
+    if (transitionProgress !== undefined) updates.progress_percent = transitionProgress
 
     const nativeKeys = [
       'short_description',
@@ -2690,6 +2861,10 @@ router.delete('/manual/:id', canDeleteWorkOrders, assertOrgOwnership('manual_wor
   const workOrderId = req.params.id
 
   try {
+    const actors = await actorsForWorkOrder(req, workOrderId)
+    if (isOrderFromOnlyViewer(actors)) {
+      return res.status(403).json({ error: ORDER_FROM_READ_ONLY_MESSAGE })
+    }
     const { data: existing, error: loadError } = await supabaseAdmin
       .from('manual_work_orders')
       .select('id')
@@ -2969,11 +3144,12 @@ export async function countWorkOrderTabs(orgId, profile, orgPermissions, { emplo
     scheduledCountQuery = scheduledCountQuery.eq('assigned_location_id', scopedLocationId)
   }
 
+  const canViewOrderToTabs = hasOrderToTabAccess(employee, orgPermissions)
   const [allResult, unassignedResult, assigned, scheduledResult, manualResult] = await Promise.all([
-    employee
+    canViewOrderToTabs
       ? countVisibleReceivedWorkOrders(orgId, profile, employee, orgPermissions, { status: 'all' })
       : 0,
-    employee
+    canViewOrderToTabs
       ? countUnassignedOrderToWorkOrders(orgId, profile, employee, orgPermissions, { status: 'all' })
       : 0,
     countAssignedByMe(orgId, profile),
@@ -3020,7 +3196,7 @@ router.get('/manual/orders', canReadWorkOrders, async (req, res) => {
       controls,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'work-orders.csv', rows.items || [], await withCatalogColumns(orgId, WO_CSV_COLUMNS))
+      await sendExcel(res, 'work-orders.xlsx', rows.items || [], await withCatalogColumns(orgId, WO_CSV_COLUMNS))
       return
     }
     res.json(rows)
@@ -3053,7 +3229,7 @@ router.get('/assigned', canReadWorkOrders, async (req, res) => {
       controls,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'work-orders.csv', rows.items || [], await withCatalogColumns(orgId, WO_CSV_COLUMNS))
+      await sendExcel(res, 'work-orders.xlsx', rows.items || [], await withCatalogColumns(orgId, WO_CSV_COLUMNS))
       return
     }
     res.json(rows)
@@ -3113,7 +3289,7 @@ router.get('/scheduled', canReadWorkOrders, async (req, res) => {
     if (error) throw error
     const rows = await buildWorkOrderListResponse(orgId, data || [])
     if (controls.exportCsv) {
-      sendCsv(res, 'scheduled-work-orders.csv', rows, await withCatalogColumns(orgId, SCHEDULED_WO_CSV_COLUMNS))
+      await sendExcel(res, 'scheduled-work-orders.xlsx', rows, await withCatalogColumns(orgId, SCHEDULED_WO_CSV_COLUMNS))
       return
     }
     res.json(listEnvelope(rows, { total: count || 0, limit, offset, status_counts }))
@@ -3147,7 +3323,7 @@ async function handleAllWorkOrdersList(req, res) {
       controls,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'work-orders.csv', rows.items || [], await withCatalogColumns(orgId, WO_CSV_COLUMNS))
+      await sendExcel(res, 'work-orders.xlsx', rows.items || [], await withCatalogColumns(orgId, WO_CSV_COLUMNS))
       return
     }
     res.json(rows)
@@ -3173,7 +3349,7 @@ router.get('/unassigned', canReadWorkOrders, async (req, res) => {
       controls,
     })
     if (controls.exportCsv) {
-      sendCsv(res, 'work-orders.csv', rows.items || [], await withCatalogColumns(orgId, WO_CSV_COLUMNS))
+      await sendExcel(res, 'work-orders.xlsx', rows.items || [], await withCatalogColumns(orgId, WO_CSV_COLUMNS))
       return
     }
     res.json(rows)
@@ -3191,7 +3367,7 @@ async function handleOrderToWorkOrderDetail(req, res) {
     if (!detail) return res.status(404).json({ error: 'Not found' })
 
     const inOrderToFlow = Boolean(
-      employee
+      hasOrderToTabAccess(employee, req.orgPermissions)
       && !isScheduledWorkOrder(detail)
       && await employeeCanViewReceivedWorkOrder(
         orgId,

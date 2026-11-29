@@ -428,6 +428,19 @@
   white-space: nowrap;
 }
 
+.sa-panel__head .sa-panel__select {
+  width: 170px;
+  flex-shrink: 0;
+}
+
+.sa-panel__head .sa-panel__select .filterable-select__input {
+  height: 34px;
+  padding: 0 36px 0 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .sa-panel__head select {
   height: 34px;
   padding: 0 10px;
