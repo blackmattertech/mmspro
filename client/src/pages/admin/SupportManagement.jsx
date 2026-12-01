@@ -22,6 +22,7 @@ import NavIcon from '../../components/layout/NavIcon'
 import { PriorityPill, SlaPill, StatusPill } from '../../components/support/TicketPills'
 import TruncatedText from '../../components/shared/TruncatedText'
 import { plainTextFromRich } from '../../lib/richText'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 import '../../components/company/CompanyShared.css'
 import '../../components/shared/TableFilterToolbar.css'
 import '../../components/shared/TableColumnPicker.css'
@@ -304,8 +305,7 @@ export default function SupportManagement() {
                 <thead>
                   <tr>
                     {visibleColumnIds.map((columnId) => {
-                      const col = columnDefs.find((item) => item.id === columnId)
-                      return <th key={columnId}>{col?.label || columnId}</th>
+                      return <th key={columnId}>{columnHeaderLabel(columnDefs, columnId)}</th>
                     })}
                   </tr>
                 </thead>

@@ -16,6 +16,7 @@ import {
 } from '../../lib/formLayoutIds'
 import WorkOrderFieldInput from '../workorders/WorkOrderFieldInput'
 import { findSystemField, getFormDef } from '../../lib/formRegistry'
+import { plainTextFromRich } from '../../lib/richText'
 import {
   SYSTEM_FIELD_MASTERS,
   SYSTEM_FIELD_OPTIONS,
@@ -517,7 +518,7 @@ export default function OrderedFormLayout({
                 <input
                   className="company-form__input"
                   type="text"
-                  value={catalogValue || '—'}
+                  value={plainTextFromRich(catalogValue) || '—'}
                   readOnly
                   disabled
                 />

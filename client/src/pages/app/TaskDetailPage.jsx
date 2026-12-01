@@ -8,6 +8,7 @@ import { orgPath } from '../../config/navigation'
 import RecordDetailLayout from '../../components/shared/RecordDetailLayout'
 import SaveAsTemplateButton from '../../components/templates/SaveAsTemplateButton'
 import { TaskDetailContent } from '../../components/tasks/TaskDetailContent'
+import { plainTextFromRich } from '../../lib/richText'
 import '../../components/company/CompanyShared.css'
 import '../../components/tasks/Tasks.css'
 
@@ -43,7 +44,7 @@ export default function TaskDetailPage() {
       backLabel="Back to tasks"
       onBack={goBack}
       title={task?.title || 'Task details'}
-      subtitle={task?.short_description || undefined}
+      subtitle={plainTextFromRich(task?.short_description) || undefined}
       loading={loading}
       error={error}
       actions={(

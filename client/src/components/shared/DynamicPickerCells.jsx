@@ -1,4 +1,4 @@
-import { formatPickerValue } from '../../lib/pickerFields'
+import { columnHeaderLabel, formatPickerValue } from '../../lib/pickerFields'
 import { DataColumnHead } from './ListTableChrome'
 
 export function unhandledColumnIds(visibleColumnIds = [], handledIds) {
@@ -15,8 +15,7 @@ export function DynamicPickerHeaders({
 }) {
   const ids = unhandledColumnIds(visibleColumnIds, handledIds)
   return ids.map((id) => {
-    const col = columnDefs.find((item) => item.id === id)
-    const label = col?.label || id
+    const label = columnHeaderLabel(columnDefs, id)
     if (!onFilter) return <th key={id}>{label}</th>
     return (
       <DataColumnHead

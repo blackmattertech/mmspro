@@ -7,6 +7,7 @@ import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { isCompanyAdmin, canManageOrg } from '../../lib/accountRoles'
 import { orgPath } from '../../config/navigation'
 import { CHECKLIST_FORMS, checklistFormLabels, formIdsFromChecklist } from '../../lib/checklistForms'
+import { plainTextFromRich } from '../../lib/richText'
 import {
   getChecklistTemplates,
   deleteChecklistTemplate,
@@ -109,7 +110,7 @@ export default function OthersChecklists() {
       list = list.filter((row) => {
         const haystack = [
           row.name,
-          row.description,
+          plainTextFromRich(row.description),
           checklistFormLabels(row),
         ].join(' ').toLowerCase()
         return haystack.includes(query)
@@ -139,7 +140,7 @@ export default function OthersChecklists() {
     }
     if (listFilters.description) {
       const needle = String(listFilters.description).toLowerCase()
-      list = list.filter((row) => String(row.description || '').toLowerCase().includes(needle))
+      list = list.filter((row) => plainTextFromRich(row.description).toLowerCase().includes(needle))
     }
     if (listFilters.sections) {
       const needle = String(listFilters.sections).toLowerCase()
@@ -280,7 +281,7 @@ export default function OthersChecklists() {
                           </button>
                         </td>
                         <td>{checklistFormLabels(row)}</td>
-                        <td>{row.description || '—'}</td>
+                        <td>{plainTextFromRich(row.description) || '—'}</td>
                         <td>{row.section_count ?? 0}</td>
                         <td>{row.field_count ?? 0}</td>
                         <td>{row.is_active === false ? 'Inactive' : 'Active'}</td>

@@ -1,4 +1,5 @@
 import { formatCalendarDate, formatDisplayDateTime } from './displayDate.js'
+import { plainTextFromRich } from './richText.js'
 
 export const UNIFIED_REPORT_KEY = 'logs'
 export const WORK_REQUEST_REPORT_KEY = 'work-requests'
@@ -378,9 +379,9 @@ export function formatReportCell(columnId, value) {
   if (columnId === 'permit_required' || columnId === 'is_breakdown') {
     if (value === true || value === 'yes' || value === 'true') return 'Yes'
     if (value === false || value === 'no' || value === 'false') return 'No'
-    return String(value)
+    return plainTextFromRich(value) || '—'
   }
-  return String(value)
+  return plainTextFromRich(value) || '—'
 }
 
 export function formatKpiDelta(kpi) {

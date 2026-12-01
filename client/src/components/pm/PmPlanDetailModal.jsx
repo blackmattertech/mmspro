@@ -13,6 +13,7 @@ import { formatCalendarDate, formatDisplayDateTime } from '../../lib/displayDate
 import { getPmPlan } from '../../lib/api-pm'
 import { getScheduledWorkOrder, getScheduledWorkOrders } from '../../lib/api-work-orders'
 import { formatWorkOrderStatusLabel } from '../../lib/workOrderStatusLabel'
+import { plainTextFromRich } from '../../lib/richText'
 import { useOrgStatusOptions } from '../../hooks/useOrgStatusOptions'
 import PageBack from '../shared/PageBack'
 import SaveAsTemplateButton from '../templates/SaveAsTemplateButton'
@@ -326,7 +327,7 @@ export default function PmPlanDetailModal({
                                 aria-label={`Open work order ${order.wo_number || order.id}`}
                               >
                                 <td>{order.wo_number || '—'}</td>
-                                <td>{order.short_description || order.summary || '—'}</td>
+                                <td>{plainTextFromRich(order.short_description || order.summary) || '—'}</td>
                                 <td>{formatDateTime(order.scheduled_at)}</td>
                                 <td>
                                   <span className={`wo-status wo-status--${order.status}`}>

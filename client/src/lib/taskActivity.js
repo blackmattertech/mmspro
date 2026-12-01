@@ -1,4 +1,5 @@
 import { VISIBILITY_OPTIONS } from '../config/tasks'
+import { plainTextFromRich } from './richText'
 
 const FIELD_LABELS = {
   status_id: 'Status',
@@ -36,7 +37,11 @@ export function formatTaskActivityValue(value, fieldName, { statuses = [], prior
     return visibilityLabel(value)
   }
 
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+  if (typeof value === 'string') {
+    return plainTextFromRich(value) || '—'
+  }
+
+  if (typeof value === 'number' || typeof value === 'boolean') {
     return String(value)
   }
 

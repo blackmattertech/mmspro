@@ -10,6 +10,7 @@ import {
   formatRateCell,
 } from './reliabilityFormat'
 import ReliabilityTableToolbar, { ReliabilityColumnPicker } from './ReliabilityTableToolbar'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 
 const PLANT_SUMMARY_COLUMNS = [
   { id: 'parameter', label: 'Parameter', defaultVisible: true },
@@ -143,7 +144,7 @@ export default function PlantSummaryTable({
                     <TableColumnHead
                       key={col.id}
                       columnId={col.id}
-                      label={col.label}
+                      label={columnHeaderLabel(visibleColumns, col.id)}
                       sort={sort}
                       onSort={setSort}
                       filterKind={filterKind(col.id)}

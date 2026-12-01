@@ -37,6 +37,7 @@ import {
 } from '../../lib/textFieldLimits'
 import { useBackdropClose } from '../../hooks/useBackdropClose'
 import { orgPath } from '../../config/navigation'
+import { followUpNavState } from '../../lib/workOrderFollowUpPrefill'
 import DateField from '../ui/DateField'
 import { formatDisplayDateTime } from '../../lib/displayDate'
 import FilterableSelect from '../ui/FilterableSelect'
@@ -58,6 +59,7 @@ import WorkOrderProgressControl from './WorkOrderProgressControl'
 import WorkOrderStatusPicker, { orderStatusOptions } from './WorkOrderStatusPicker'
 import SpellcheckInput from '../shared/SpellcheckInput'
 import RichTextDisplay from '../shared/RichTextDisplay'
+import { plainTextFromRich } from '../../lib/richText'
 import FormLabel from '../shared/FormLabel'
 import { FIELD_HELP_TEXT } from '../../lib/fieldHelpText'
 import NavIcon from '../layout/NavIcon'
@@ -783,18 +785,23 @@ export default function WorkOrderLifecyclePanel({
     if (detail.equipment_id) params.set('equipment_id', detail.equipment_id)
     if (detail.assigned_location_id) params.set('location_id', detail.assigned_location_id)
     if (detail.assigned_department_id) params.set('department_id', detail.assigned_department_id)
-    navigate(`${orgPath(org.slug, 'tasks-and-followups/create')}?${params.toString()}`)
+    // URL params keep reload / shared links working; router state carries the full
+    // snapshot (detailed description, priority) so the task form can prefill every field.
+    navigate(`${orgPath(org.slug, 'tasks-and-followups/create')}?${params.toString()}`, {
+      state: followUpNavState(detail),
+    })
   }
 
   const openFollowUpForm = () => {
     const woLabel = detail.wo_number || 'PM work order'
-    const baseProblem = detail.short_description || detail.problem_description || detail.summary || ''
+    const baseProblem = plainTextFromRich(detail.short_description || detail.problem_description || detail.summary || '')
+    const remarksText = plainTextFromRich(form.remarks)
     setFollowUp({
       short_description: `Follow-up from ${woLabel}`.slice(0, maxLength('short_description') || 200),
       problem_description: [
         `Unusual finding / repair needed from scheduled PM work order ${woLabel}.`,
         baseProblem ? `PM summary: ${baseProblem}` : '',
-        form.remarks.trim() ? `Technician remarks: ${form.remarks.trim()}` : '',
+        remarksText ? `Technician remarks: ${remarksText}` : '',
       ].filter(Boolean).join('\n\n').slice(0, maxLength('problem_description') || 2000),
       priority: detail.priority || 'medium',
     })
@@ -1551,7 +1558,7 @@ export default function WorkOrderLifecyclePanel({
           </div>
           <div className="wo-received-detail__field wo-received-detail__field--full">
             <dt>Short description</dt>
-            <dd>{detail.short_description || detail.summary || '—'}</dd>
+            <dd>{plainTextFromRich(detail.short_description || detail.summary) || '—'}</dd>
           </div>
           <div className="wo-received-detail__field wo-received-detail__field--full">
             <dt>Problem</dt>

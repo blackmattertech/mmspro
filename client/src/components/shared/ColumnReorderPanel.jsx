@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { columnsSetAll } from '../../lib/tableColumnPrefs'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 import './TableColumnPicker.css'
 
 function orderedToggleable(columnDefs, visibleColumnIds, columnOrder) {
@@ -174,6 +175,7 @@ export default function ColumnReorderPanel({
       <ul className={`table-column-picker__list ${listClassName}`.trim()}>
         {columns.map((col) => {
           const checked = visibleColumnIds.includes(col.id)
+          const label = columnHeaderLabel(columnDefs, col.id)
           return (
             <li
               key={col.id}
@@ -188,7 +190,7 @@ export default function ColumnReorderPanel({
                 <span
                   className="table-column-picker__grip"
                   title="Drag to reorder"
-                  aria-label={`Reorder ${col.label}`}
+                  aria-label={`Reorder ${label}`}
                   role="button"
                   tabIndex={0}
                   onPointerDown={(event) => {
@@ -238,7 +240,7 @@ export default function ColumnReorderPanel({
                   disabled={checked && visibleColumnIds.length <= 1}
                   onChange={() => onToggle?.(col.id)}
                 />
-                <span>{col.label}</span>
+                <span>{label}</span>
               </label>
               {canMove ? (
                 <span className="table-column-picker__moves">
@@ -246,7 +248,7 @@ export default function ColumnReorderPanel({
                     type="button"
                     className="table-column-picker__move"
                     title="Send to top"
-                    aria-label={`Send ${col.label} to top`}
+                    aria-label={`Send ${label} to top`}
                     onClick={() => onMove?.(col.id, 'top')}
                   >
                     Top
@@ -255,7 +257,7 @@ export default function ColumnReorderPanel({
                     type="button"
                     className="table-column-picker__move"
                     title="Send to bottom"
-                    aria-label={`Send ${col.label} to bottom`}
+                    aria-label={`Send ${label} to bottom`}
                     onClick={() => onMove?.(col.id, 'bottom')}
                   >
                     Bottom

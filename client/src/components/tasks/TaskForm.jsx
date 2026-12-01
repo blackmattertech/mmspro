@@ -297,7 +297,9 @@ export default function TaskForm({
     [locations],
   )
 
-  const setField = (field, value) => onChange({ ...values, [field]: value })
+  // Functional update: callbacks captured earlier (e.g. the lazy rich text editor echoing
+  // a change) must merge into the latest form state, never overwrite it with a stale snapshot.
+  const setField = (field, value) => onChange((prev) => ({ ...prev, [field]: value }))
 
   useEffect(() => {
     if (showTagInput) {
@@ -912,7 +914,7 @@ export default function TaskForm({
           disabled={saving}
           showHeader
           onChange={({ attachments, removedAttachmentIds }) => {
-            onChange({ ...values, attachments, removedAttachmentIds })
+            onChange((prev) => ({ ...prev, attachments, removedAttachmentIds }))
           }}
         />
       </FormSection>

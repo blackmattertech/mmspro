@@ -21,6 +21,7 @@ import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
 import RecordPdfButton from '../shared/RecordPdfButton'
 import { DataColumnHead, updateColumnFilter } from '../shared/ListTableChrome'
 import { rowMatchesColumnFilters } from '../../lib/tableFilters'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 import '../shared/ListTableChrome.css'
 
 const TASK_COLUMNS = [
@@ -180,12 +181,11 @@ export default function TasksTable({
             <tr>
               {visibleColumnIds.map((columnId) => {
                 if (columnId === 'actions') return <th key={columnId}>Actions</th>
-                const col = TASK_COLUMNS.find((item) => item.id === columnId)
                 return (
                   <DataColumnHead
                     key={columnId}
                     columnId={columnId}
-                    label={col?.label || columnId}
+                    label={columnHeaderLabel(TASK_COLUMNS, columnId)}
                     filters={columnFilters}
                     onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)}
                   />

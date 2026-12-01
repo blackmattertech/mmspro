@@ -4,6 +4,7 @@ import { DUE_STATUS_LABELS } from '../../config/tasks'
 import TaskAssigneeAvatars, { resolveTaskAssignees } from './TaskAssigneeAvatars'
 import TaskPriorityIcon from './TaskPriorityIcon'
 import { CommentIcon, AttachmentIcon, CalendarIcon } from './TaskCardIcons'
+import { plainTextFromRich } from '../../lib/richText'
 
 function hexToRgba(hex, alpha = 0.14) {
   const value = String(hex || '#6B7280').replace('#', '')
@@ -93,8 +94,8 @@ function TaskKanbanCard({ task, onOpen }) {
         <p className="task-card__desc task-card__number">{task.task_number}</p>
       )}
 
-      {task.short_description && (
-        <p className="task-card__desc">{task.short_description}</p>
+      {plainTextFromRich(task.short_description) && (
+        <p className="task-card__desc">{plainTextFromRich(task.short_description)}</p>
       )}
 
       <div className="task-card__footer">

@@ -2,7 +2,13 @@ import { useState } from 'react'
 import { apiFetchBlob, downloadBlobFile } from '../../lib/api'
 import { PdfIcon } from '../reports/ReportActionIcons'
 
-export default function RecordPdfButton({ moduleKey, recordId, filename, title = 'Download PDF' }) {
+export default function RecordPdfButton({
+  moduleKey,
+  recordId,
+  filename,
+  title = 'Download PDF',
+  path,
+}) {
   const [busy, setBusy] = useState(false)
 
   if (!moduleKey || !recordId) return null
@@ -11,7 +17,8 @@ export default function RecordPdfButton({ moduleKey, recordId, filename, title =
     event.stopPropagation()
     setBusy(true)
     try {
-      const file = await apiFetchBlob(`/api/records/${moduleKey}/${recordId}/pdf`)
+      const endpoint = path || `/api/records/${moduleKey}/${recordId}/pdf`
+      const file = await apiFetchBlob(endpoint)
       downloadBlobFile({
         blob: file.blob,
         filename: filename || file.filename || `${moduleKey}.pdf`,

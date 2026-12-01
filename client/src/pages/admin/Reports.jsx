@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getAdminReport } from '../../lib/api'
 import { downloadClientExcel } from '../../lib/clientExcel'
 import { formatDisplayDate } from '../../lib/displayDate'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 import { ExportCsvButton } from '../../components/shared/ListTableChrome'
 import FilterableSelect from '../../components/ui/FilterableSelect'
 import './AdminPage.css'
@@ -157,7 +158,7 @@ export default function AdminReports() {
             <span className="admin-reports__count">{loading ? 'Loading…' : `${report?.total || 0} rows`}</span>
             <ExportCsvButton
               onClick={() => downloadClientExcel(`${report?.title || 'report'}.xlsx`, report?.rows || [], (report?.columns || []).map((column) => ({
-                label: column.label,
+                label: columnHeaderLabel(report?.columns, column.id),
                 value: (row) => row[column.id],
               })))}
             />
@@ -167,7 +168,7 @@ export default function AdminReports() {
               <thead>
                 <tr>
                   {(report?.columns || []).map((column) => (
-                    <th key={column.id}>{column.label}</th>
+                    <th key={column.id}>{columnHeaderLabel(report?.columns, column.id)}</th>
                   ))}
                 </tr>
               </thead>

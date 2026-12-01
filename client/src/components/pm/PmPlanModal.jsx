@@ -10,7 +10,7 @@ import { getLatestMeterReading } from '../../lib/api-logbook'
 import { formatMeterStamp, formatMeterValue } from '../../lib/meterReading'
 import PersonChip from '../shared/PersonChip'
 import { getChecklistTemplates, getPmActivityTypes } from '../../lib/api-pm'
-import { PM_PRIORITIES, PM_SCHEDULE_TYPES, PM_CALENDAR_UNITS, CALENDAR_SCHEDULE_TYPES, normalizeScheduleType, normalizeCalendarUnit } from '../../config/pm'
+import { PM_PRIORITIES, PM_SCHEDULE_TYPES, PM_CALENDAR_UNITS, CALENDAR_SCHEDULE_TYPES } from '../../config/pm'
 import DateField from '../ui/DateField'
 import FilterableSelect from '../ui/FilterableSelect'
 import GooToggle from '../ui/GooToggle'
@@ -40,8 +40,10 @@ import {
   prefillValuesForFields,
 } from '../../lib/equipmentLayoutFields'
 import { templateAssetFieldValues } from '../../lib/recordTemplates'
+import TemplatesButton from '../templates/TemplatesButton'
 import AssetPickerField from '../forms/AssetPickerField'
 import { resolveFormActors, validateRepeatableGroups } from '../../lib/formFillership'
+import { formFromPlan } from '../../lib/pmPlanModalForm'
 import { useAuth } from '../../hooks/useAuth'
 import '../company/CompanyShared.css'
 import '../workrequests/WorkRequests.css'
@@ -82,71 +84,7 @@ const STEPS = [
   { id: 3, label: 'Checklist' },
 ]
 
-const EMPTY = {
-  name: '',
-  department_id: '',
-  location_id: '',
-  area_id: '',
-  equipment_id: '',
-  activity_type_id: '',
-  work_center: 'General',
-  priority: 'medium',
-  status: 'inactive',
-  schedule_type: 'calendar',
-  is_recurring: true,
-  calendar_unit: 'month',
-  every_n: 1,
-  weekdays: [],
-  custom_interval: 1,
-  custom_unit: 'day',
-  never_ends: false,
-  start_date: '',
-  end_date: '',
-  grace_days: '',
-  generate_before_days: 1,
-  last_reading: '',
-  last_service_date: '',
-  reading_interval: '',
-  whichever_comes_first: true,
-  checklist_template_id: '',
-  technician_ids: [],
-}
-
-function formFromPlan(plan) {
-  if (!plan) return { ...EMPTY }
-  const scheduleType = normalizeScheduleType(plan.schedule_type)
-  return {
-    name: plan.name || '',
-    department_id: plan.department_id || '',
-    location_id: plan.location_id || '',
-    area_id: plan.area_id || '',
-    equipment_id: plan.equipment_id || '',
-    activity_type_id: plan.activity_type_id || '',
-    work_center: plan.work_center || 'General',
-    priority: plan.priority || 'medium',
-    status: plan.status === 'inactive' ? 'inactive' : 'active',
-    schedule_type: scheduleType,
-    is_recurring: plan.is_recurring !== false,
-    calendar_unit: normalizeCalendarUnit(plan.calendar_unit, plan.schedule_type),
-    every_n: plan.every_n || 1,
-    weekdays: Array.isArray(plan.weekdays) ? plan.weekdays : [],
-    custom_interval: plan.custom_interval || plan.every_n || 1,
-    custom_unit: plan.custom_unit || 'day',
-    never_ends: plan.never_ends === true,
-    start_date: plan.start_date ? String(plan.start_date).slice(0, 10) : '',
-    end_date: plan.end_date ? String(plan.end_date).slice(0, 10) : '',
-    grace_days: plan.grace_days ?? '',
-    generate_before_days: plan.generate_before_days ?? 1,
-    last_reading: plan.last_reading ?? '',
-    last_service_date: plan.last_service_date ? String(plan.last_service_date).slice(0, 10) : '',
-    reading_interval: plan.reading_interval ?? '',
-    whichever_comes_first: plan.whichever_comes_first !== false,
-    checklist_template_id: plan.checklist_template_id || '',
-    technician_ids: (plan.technicians || []).map((row) => row.id),
-  }
-}
-
-export default function PmPlanModal({ plan, saving, onClose, onSave }) {
+export default function PmPlanModal({ plan, saving, onClose, onSave, onApplyTemplate }) {
   const {
     invalidFieldIds,
     showMissing,
@@ -246,9 +184,12 @@ export default function PmPlanModal({ plan, saving, onClose, onSave }) {
     setAssetFieldValues(templateAssetFieldValues(plan))
   }, [plan])
 
+  const isCreate = !plan?.id
   const planSeedRef = useRef('')
   useEffect(() => {
-    const seedId = plan?.id || plan?.clone_of_id || ''
+    const seedId = plan?.id
+      || plan?.clone_of_id
+      || (plan?.__template ? `template:${plan.__templateKey || plan.name || 'new'}` : '')
     if (!seedId || !hasLayout || !displayLayout) return
     if (extras.loading) {
       if (planSeedRef.current === seedId) planSeedRef.current = ''
@@ -831,9 +772,21 @@ export default function PmPlanModal({ plan, saving, onClose, onSave }) {
       <div className="company-modal company-modal--popup pm-modal pm-plan-page" role="dialog" aria-labelledby="pm-plan-title">
         <div className="company-modal__header">
           <PageBack onClick={onClose} label="Back" />
-          <h2 id="pm-plan-title">{plan ? 'Edit PM plan' : 'Create PM plan'}</h2>
+          <h2 id="pm-plan-title">{isCreate ? 'Create PM plan' : 'Edit PM plan'}</h2>
           <button type="button" className="company-modal__close" onClick={onClose} aria-label="Close">×</button>
         </div>
+
+        {isCreate && typeof onApplyTemplate === 'function' ? (
+          <div className="wo-command pm-plan-page__command" role="toolbar" aria-label="PM plan create actions">
+            <div className="wo-command__actions">
+              <TemplatesButton
+                moduleKey="work_orders_scheduled"
+                disabled={saving}
+                onSelect={onApplyTemplate}
+              />
+            </div>
+          </div>
+        ) : null}
 
         <nav className="pm-steps" aria-label="PM plan steps">
           {wizardSteps.flatMap((item, index) => [

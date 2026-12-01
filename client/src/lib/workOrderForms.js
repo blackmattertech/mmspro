@@ -186,7 +186,9 @@ export function completionRequiredFromLayout(layout) {
     push('work_end_at', 'Work end time')
   }
 
-  return fields.length ? fields : COMPLETION_FALLBACK_FIELDS
+  // A real layout (e.g. work_orders.from_pm) may intentionally require none of the WR
+  // closeout docs. Only invent the WR fallback when there is no layout at all.
+  return fields
 }
 
 export function assignmentValuesFromLayoutValues(values = {}) {

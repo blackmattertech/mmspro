@@ -15,7 +15,7 @@ import SaveAsTemplateButton from '../templates/SaveAsTemplateButton'
 import { VirtualTableBody } from '../shared/VirtualTableBody'
 import { TableColumnHead } from '../shared/ListTableChrome'
 import { PM_PLAN_COLUMNS, PM_PLAN_DEFAULT_COLUMN_IDS } from './pmPlanColumns'
-import { readCatalogText } from '../../lib/pickerFields'
+import { columnHeaderLabel, readCatalogText } from '../../lib/pickerFields'
 import { formatCalendarDate } from '../../lib/displayDate'
 import '../shared/ListTableChrome.css'
 
@@ -44,6 +44,7 @@ function checklistLabel(plan) {
 export default function PmPlansTable({
   plans,
   totalCount,
+  columnDefs = PM_PLAN_COLUMNS,
   visibleColumnIds: visibleColumnIdsProp,
   canAdd = false,
   canEdit = false,
@@ -144,20 +145,17 @@ export default function PmPlansTable({
         <table className="company-table master-table">
           <thead>
             <tr>
-              {visibleDataColumns.map((columnId) => {
-                const col = PM_PLAN_COLUMNS.find((item) => item.id === columnId)
-                return (
-                  <TableColumnHead
-                    key={columnId}
-                    columnId={columnId}
-                    label={col?.label || columnId}
-                    sort={headerSort}
-                    onSort={onHeaderSort}
-                    filterValue={columnFilters[columnId] || ''}
-                    onFilter={onColumnFilter}
-                  />
-                )
-              })}
+              {visibleDataColumns.map((columnId) => (
+                <TableColumnHead
+                  key={columnId}
+                  columnId={columnId}
+                  label={columnHeaderLabel(columnDefs, columnId)}
+                  sort={headerSort}
+                  onSort={onHeaderSort}
+                  filterValue={columnFilters[columnId] || ''}
+                  onFilter={onColumnFilter}
+                />
+              ))}
               {showActions && <th>Actions</th>}
             </tr>
           </thead>

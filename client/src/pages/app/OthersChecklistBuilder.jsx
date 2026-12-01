@@ -665,9 +665,10 @@ export default function OthersChecklistBuilder() {
                 required
               />
             </label>
-            <label className="company-form__field">
+            <div className="company-form__field">
               <span className="company-form__label">Checklist description</span>
               <SpellcheckInput
+                richText
                 multiline
                 className="company-form__input company-form__textarea"
                 rows={3}
@@ -676,7 +677,7 @@ export default function OthersChecklistBuilder() {
                 placeholder="Enter checklist description"
                 disabled={!canManage || saving}
               />
-            </label>
+            </div>
             <div className="company-form__field">
               <span className="company-form__label">Active</span>
               <GooToggle

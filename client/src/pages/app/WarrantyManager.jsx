@@ -5,6 +5,7 @@ import { usePermissions } from '../../hooks/usePermissions'
 import { useWarranties } from '../../hooks/useWarranties'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { formatCalendarDate, formatDisplayDateTime } from '../../lib/displayDate'
+import { plainTextFromRich } from '../../lib/richText'
 import { orgPath } from '../../config/navigation'
 import {
   WARRANTY_TABS,
@@ -26,7 +27,7 @@ import TableFilterToolbar from '../../components/shared/TableFilterToolbar'
 import { useTablePagination } from '../../hooks/useTablePagination'
 import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
 import { useCatalogFields } from '../../hooks/useCatalogFields'
-import { mergePickerColumns, readCatalogText } from '../../lib/pickerFields'
+import { columnHeaderLabel, mergePickerColumns, readCatalogText } from '../../lib/pickerFields'
 import { TABLE_SORT_OPTIONS, applyTableFilters, compactFilters, uniqueNameOptions, selectFilterField } from '../../lib/tableFilters'
 import { stopTableRowClick, tableRowClickProps } from '../../lib/clickableTableRow'
 import {
@@ -97,8 +98,8 @@ function warrantyLineItems(row) {
 
 function joinItemField(row, field) {
   const values = warrantyLineItems(row)
-    .map((item) => item[field])
-    .filter((value) => value != null && String(value).trim() !== '')
+    .map((item) => plainTextFromRich(item[field]))
+    .filter(Boolean)
   return values.length ? values.join(', ') : '—'
 }
 
@@ -516,12 +517,11 @@ export default function WarrantyManager() {
                   <tr>
                     {visibleColumnIds.map((columnId) => {
                       if (columnId === 'actions') return <th key={columnId}>Actions</th>
-                      const col = columnDefs.find((item) => item.id === columnId)
                       return (
                         <DataColumnHead
                           key={columnId}
                           columnId={columnId}
-                          label={col?.label || columnId}
+                          label={columnHeaderLabel(columnDefs, columnId)}
                           filters={columnFilters}
                           onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)}
                         />

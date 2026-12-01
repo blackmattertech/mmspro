@@ -3,6 +3,7 @@ import { STATUS_COLORS, STATUS_LABELS, PRIORITY_COLORS } from '../../data/dashbo
 import { useOrg } from '../../hooks/useOrg'
 import { orgPath } from '../../config/navigation'
 import { formatDisplayDateTime } from '../../lib/displayDate'
+import { plainTextFromRich } from '../../lib/richText'
 
 function finiteNumber(value, fallback = 0) {
   const n = Number(value)
@@ -362,7 +363,7 @@ export function RecentWorkOrders({ orders }) {
             ) : orders.map((order) => (
               <tr key={order.id}>
                 <td className="dash-table__id">{order.wo_number || order.work_order_number}</td>
-                <td className="dash-table__title">{order.short_description || order.title || order.summary}</td>
+                <td className="dash-table__title">{plainTextFromRich(order.short_description || order.title || order.summary) || '—'}</td>
                 <td>{order.location_name || '—'}</td>
                 <td>{timeAgo(order.created_at)}</td>
                 <td>

@@ -28,6 +28,21 @@
   text-align: center;
 }
 
+.pm-plan-page__command {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 0 20px 12px;
+  border-bottom: 1px solid var(--color-border, #e5e7eb);
+}
+
+.pm-plan-page__command .wo-command__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .pm-plan-detail {
   overflow: auto;
   padding-bottom: 8px;
@@ -532,7 +547,8 @@ button.wo-page__tab {
 }
 
 .pm-checklist-table-wrap {
-  overflow: hidden;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   border: 1px solid #e6e8ee;
   border-radius: 10px;
   background: #fff;
@@ -540,6 +556,7 @@ button.wo-page__tab {
 
 .pm-checklist-table {
   width: 100%;
+  min-width: 920px;
   border-collapse: collapse;
   table-layout: fixed;
 }
@@ -547,7 +564,7 @@ button.wo-page__tab {
 .pm-checklist-table th,
 .pm-checklist-table td {
   padding: 10px 12px;
-  vertical-align: middle;
+  vertical-align: top;
   border-bottom: 1px solid #eef1f5;
   text-align: left;
 }
@@ -574,6 +591,7 @@ button.wo-page__tab {
   text-transform: uppercase;
   color: var(--color-gray-blue);
   background: #fafbfc;
+  vertical-align: middle;
 }
 
 .pm-checklist-table__col-no {
@@ -584,13 +602,34 @@ button.wo-page__tab {
 }
 
 .pm-checklist-table__col-q {
-  width: 46%;
+  width: 18%;
 }
 
-.pm-checklist-table__col-a {
-  width: auto;
-  display: grid;
-  gap: 0;
+.pm-checklist-table__col-action {
+  width: 16%;
+}
+
+.pm-checklist-table__col-extra {
+  width: 14%;
+}
+
+.pm-checklist-table__col-extra--after_repair {
+  width: 12%;
+}
+
+.pm-checklist-table__col-extra .company-form__input {
+  width: 100%;
+  min-width: 0;
+}
+
+.pm-checklist-table__col-extra .pm-checklist-options {
+  flex-wrap: nowrap;
+}
+
+.pm-checklist-table__col-extra .pm-checklist-option {
+  min-width: 52px;
+  min-height: 34px;
+  padding: 0 10px;
 }
 
 .pm-checklist-table__question {
@@ -843,34 +882,6 @@ button.wo-page__tab {
   .pm-checklist-sheet__progress {
     align-items: flex-start;
   }
-
-  .pm-checklist-table__col-no {
-    width: 36px;
-  }
-
-  .pm-checklist-table,
-  .pm-checklist-table thead,
-  .pm-checklist-table tbody,
-  .pm-checklist-table th,
-  .pm-checklist-table td,
-  .pm-checklist-table tr {
-    display: block;
-    width: 100%;
-  }
-
-  .pm-checklist-table thead tr:last-child {
-    display: none;
-  }
-
-  .pm-checklist-table tbody tr {
-    padding: 10px 12px;
-    border-bottom: 1px solid #eef1f5;
-  }
-
-  .pm-checklist-table__col-q,
-  .pm-checklist-table__col-a {
-    padding: 4px 0;
-  }
 }
 
 /* Back-compat aliases if older markup remains */
@@ -1029,18 +1040,6 @@ button.wo-page__tab {
 .pm-checklist-sheet__actions .company-btn {
   border-radius: 10px;
   min-height: 40px;
-}
-
-.pm-checklist-table__selected {
-  display: inline-flex;
-  margin-top: 8px;
-  padding: 4px 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--color-primary);
-  background: #fff5f5;
-  border: 1px solid #fecaca;
-  border-radius: var(--radius-pill);
 }
 
 .wo-assignment-actions--pm {

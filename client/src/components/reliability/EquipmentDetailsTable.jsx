@@ -11,6 +11,7 @@ import {
   formatRateCell,
 } from './reliabilityFormat'
 import { EQUIPMENT_DETAILS_COLUMNS } from './equipmentDetailsColumns'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 import ReliabilityTableToolbar, { ReliabilityColumnPicker } from './ReliabilityTableToolbar'
 import '../shared/StatusCountBar.css'
 import '../shared/StatusPhaseBar.css'
@@ -237,7 +238,7 @@ export default function EquipmentDetailsTable({
                     <TableColumnHead
                       key={col.id}
                       columnId={col.id}
-                      label={col.label}
+                      label={columnHeaderLabel(visibleColumns, col.id)}
                       sort={sort}
                       onSort={setSort}
                       filterKind={filterKind(col.id)}

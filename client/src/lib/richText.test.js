@@ -14,12 +14,17 @@ import {
 test('looksLikeHtml detects markup', () => {
   assert.equal(looksLikeHtml('<p>Hello</p>'), true)
   assert.equal(looksLikeHtml('Hello world'), false)
+  assert.equal(looksLikeHtml('temp <a and > b'), false)
 })
 
 test('plainTextFromRich strips tags and keeps readable text', () => {
   assert.equal(plainTextFromRich('<p>Hello <strong>world</strong></p>'), 'Hello world')
   assert.equal(plainTextFromRich('Plain notes'), 'Plain notes')
   assert.equal(plainTextFromRich('<ul><li>One</li><li>Two</li></ul>'), 'One\nTwo')
+  assert.equal(plainTextFromRich('<p>Don&#39;t &amp; won&apos;t</p>'), "Don't & won't")
+  assert.equal(plainTextFromRich('Pump &amp; Motor'), 'Pump & Motor')
+  assert.equal(plainTextFromRich('<p>&amp;lt;tag&amp;gt;</p>'), '&lt;tag&gt;')
+  assert.equal(plainTextFromRich('temp <a and > b'), 'temp <a and > b')
 })
 
 test('rich text emptiness and length ignore markup', () => {
@@ -71,6 +76,11 @@ function listJsx(dir) {
 test('RichTextEditor disables markdown input and paste rules', () => {
   assert.match(editorSource, /enableInputRules:\s*false/)
   assert.match(editorSource, /enablePasteRules:\s*false/)
+})
+
+test('RichTextEditor setContent uses TipTap 3 options so prefilled values are not echoed away', () => {
+  assert.match(editorSource, /setContent\([^)]*\{\s*emitUpdate:\s*false\s*\}/)
+  assert.doesNotMatch(editorSource, /setContent\([^)]*,\s*false\s*\)/)
 })
 
 test('RichTextEditor disables every StarterKit auto-format extension', () => {

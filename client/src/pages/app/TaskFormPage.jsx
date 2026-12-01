@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useOrg } from '../../hooks/useOrg'
 import { usePermissions } from '../../hooks/usePermissions'
@@ -13,6 +13,7 @@ import { orgPath } from '../../config/navigation'
 import { createTask, getTask, updateTask, getTasksTemplate, bulkUploadTasks } from '../../lib/api-tasks'
 import { notifyTabCountsChanged } from '../../lib/tabCountEvents'
 import { getEquipment } from '../../lib/api-equipment'
+import { getWorkOrderDetail } from '../../lib/api-work-orders'
 import { syncTaskAttachments, attachmentsFromTask } from '../../lib/taskAttachmentSync'
 import { validateTaskForm, buildTaskPayload } from '../../lib/taskFormSchema'
 import { firstCharacterLimitMessage, findVisibleCharacterLimitError } from '../../lib/textFieldLimits'
@@ -24,6 +25,11 @@ import {
   TASK_CLONE_COMPARE_KEYS,
   TASK_CLONE_UNIQUE_KEYS,
 } from '../../lib/workRecordClone'
+import {
+  buildWorkOrderFollowUpPrefill,
+  matchPriorityId,
+  readFollowUpSource,
+} from '../../lib/workOrderFollowUpPrefill'
 import { readTemplateFromId, templateNavState, filesFromTemplateAttachments } from '../../lib/recordTemplates'
 import { applyRecordTemplate } from '../../lib/api-record-templates'
 import {
@@ -164,12 +170,12 @@ export default function TaskFormPage() {
   const location = useLocation()
   const [searchParams] = useSearchParams()
   const prefillEquipmentId = searchParams.get('equipment_id') || ''
-  const prefillWorkOrderId = searchParams.get('work_order_id') || ''
-  const prefillWoNumber = searchParams.get('wo_number') || ''
-  const prefillWoDate = searchParams.get('wo_date') || ''
-  const prefillShortDescription = searchParams.get('short_description') || ''
-  const prefillLocationId = searchParams.get('location_id') || ''
-  const prefillDepartmentId = searchParams.get('department_id') || ''
+  // Set when the task is created via "Add followup" on a work order.
+  const followUpSource = useMemo(
+    () => readFollowUpSource(location, searchParams),
+    [location, searchParams],
+  )
+  const prefillWorkOrderId = followUpSource?.id || ''
   const prefillStartDate = searchParams.get('start_date') || ''
   const isEdit = Boolean(taskId)
   // Set by the Duplicate action on the tasks list.
@@ -181,7 +187,7 @@ export default function TaskFormPage() {
   const { user } = useAuth()
   const { employee: profileEmployee, avatarUrl, displayName } = useProfile()
   const { canCreate, canUpdate } = usePermissions()
-  const { maxLength } = useTextFieldLimits()
+  const { maxLength, loading: limitsLoading } = useTextFieldLimits()
   const canSave = isEdit ? canUpdate('tasks_followups') : canCreate('tasks_followups')
   const canCreateTasks = canCreate('tasks_followups')
   const {
@@ -277,44 +283,83 @@ export default function TaskFormPage() {
     return () => { cancelled = true }
   }, [templateFromId])
 
+  // "Add followup" from a work order: seed title / short / detailed from the WO.
+  // Detailed Description is required, so we also fetch the live WO (router state /
+  // URL params often omit problem_description) and refresh the seed if the user
+  // has not edited it yet. Every field stays editable.
+  const followUpAppliedRef = useRef('')
+  const followUpFetchedRef = useRef('')
+  const followUpSeededDetailedRef = useRef('')
   useEffect(() => {
-    if (isEdit || templateFromId || !prefillWorkOrderId) return undefined
-    const short = String(prefillShortDescription || '').trim()
-    const woNumber = String(prefillWoNumber || '').trim()
-    const woDate = String(prefillWoDate || '').trim()
-    const detailLines = [
-      woNumber ? `Work order: ${woNumber}` : null,
-      woDate ? `Work order date: ${woDate}` : null,
-      short ? `Short description: ${short}` : null,
-    ].filter(Boolean).join('\n')
-    setValues((prev) => ({
-      ...prev,
-      title: prev.title || short || (woNumber ? `Follow-up · ${woNumber}` : ''),
-      short_description: prev.short_description || short,
-      detailed_description: prev.detailed_description || detailLines,
-      start_date: prev.start_date || woDate || prev.start_date,
-      location_id: prev.location_id || prefillLocationId || '',
-      department_id: prev.department_id || prefillDepartmentId || '',
-      references: [{
-        reference_type: 'work_order',
-        reference_number: woNumber,
-        reference_label: short || woNumber,
-        reference_entity_id: prefillWorkOrderId,
-        reference_entity_type: 'work_order',
-      }],
-    }))
-    return undefined
-  }, [
-    isEdit,
-    templateFromId,
-    prefillWorkOrderId,
-    prefillWoNumber,
-    prefillWoDate,
-    prefillShortDescription,
-    prefillLocationId,
-    prefillDepartmentId,
-  ])
+    if (isEdit || templateFromId || cloneFromId || !followUpSource || limitsLoading) return undefined
 
+    const limits = {
+      title: maxLength('title'),
+      short: maxLength('short_description'),
+      detailed: maxLength('problem_description'),
+    }
+
+    const applyPrefill = (source, { replaceSeededDetailed = false } = {}) => {
+      const prefill = buildWorkOrderFollowUpPrefill(source, limits)
+      setValues((prev) => {
+        let detailed = prev.detailed_description
+        if (!detailed) {
+          detailed = prefill.detailed_description
+          followUpSeededDetailedRef.current = prefill.detailed_description
+        } else if (
+          replaceSeededDetailed
+          && prev.detailed_description === followUpSeededDetailedRef.current
+        ) {
+          detailed = prefill.detailed_description
+          followUpSeededDetailedRef.current = prefill.detailed_description
+        }
+        return {
+          ...prev,
+          title: prev.title || prefill.title,
+          short_description: prev.short_description || prefill.short_description,
+          detailed_description: detailed,
+          start_date: prev.start_date || prefill.start_date,
+          location_id: prev.location_id || prefill.location_id,
+          department_id: prev.department_id || prefill.department_id,
+          references: prev.references?.some((r) => r.reference_entity_id)
+            ? prev.references
+            : [prefill.reference],
+        }
+      })
+    }
+
+    if (followUpAppliedRef.current !== followUpSource.id) {
+      followUpAppliedRef.current = followUpSource.id
+      applyPrefill(followUpSource)
+    }
+
+    if (followUpFetchedRef.current === followUpSource.id) return undefined
+    followUpFetchedRef.current = followUpSource.id
+    let cancelled = false
+    getWorkOrderDetail(followUpSource.id)
+      .then((row) => {
+        if (cancelled || !row) return
+        applyPrefill({ ...followUpSource, ...row, id: followUpSource.id }, {
+          replaceSeededDetailed: true,
+        })
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [isEdit, templateFromId, cloneFromId, followUpSource, limitsLoading, maxLength])
+
+  // Priority is matched by name, so it waits for the task priorities to load.
+  const followUpPriorityAppliedRef = useRef('')
+  useEffect(() => {
+    if (isEdit || templateFromId || cloneFromId || !followUpSource?.priority) return
+    if (followUpPriorityAppliedRef.current === followUpSource.id) return
+    const priorityId = matchPriorityId(activePriorities, followUpSource.priority)
+    if (!priorityId) return
+    followUpPriorityAppliedRef.current = followUpSource.id
+    setValues((prev) => (prev.priority_id ? prev : { ...prev, priority_id: priorityId }))
+  }, [isEdit, templateFromId, cloneFromId, followUpSource, activePriorities])
+
+  const followUpLocationId = followUpSource?.assigned_location_id || ''
+  const followUpDepartmentId = followUpSource?.assigned_department_id || ''
   useEffect(() => {
     if (isEdit || templateFromId || !prefillEquipmentId) return undefined
     let cancelled = false
@@ -323,9 +368,11 @@ export default function TaskFormPage() {
         if (cancelled || !row) return
         setValues((prev) => ({
           ...prev,
-          title: prev.title || row.name || '',
-          location_id: prev.location_id || row.location_id || '',
-          department_id: prev.department_id || row.department_id || '',
+          // A follow-up is titled from its work order, never from the equipment name.
+          title: prev.title || (prefillWorkOrderId ? '' : row.name || ''),
+          // Work order assignment wins over the equipment's own location / department.
+          location_id: prev.location_id || followUpLocationId || row.location_id || '',
+          department_id: prev.department_id || followUpDepartmentId || row.department_id || '',
           references: prefillWorkOrderId
             ? prev.references
             : [{
@@ -339,7 +386,14 @@ export default function TaskFormPage() {
       })
       .catch(() => {})
     return () => { cancelled = true }
-  }, [isEdit, templateFromId, prefillEquipmentId, prefillWorkOrderId])
+  }, [
+    isEdit,
+    templateFromId,
+    prefillEquipmentId,
+    prefillWorkOrderId,
+    followUpLocationId,
+    followUpDepartmentId,
+  ])
 
   useEffect(() => {
     if (isEdit || templateFromId || !prefillStartDate) return undefined

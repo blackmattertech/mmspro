@@ -10,6 +10,7 @@ import {
 } from '../../config/warrantyDocuments'
 import { formatCalendarDate } from '../../lib/displayDate'
 import AttachmentsEvidence, { normalizeAttachmentItem } from '../shared/AttachmentsEvidence'
+import RichTextDisplay from '../shared/RichTextDisplay'
 
 function formatDate(value) {
   if (!value) return '—'
@@ -127,7 +128,7 @@ export function WarrantyDetailContent({ record }) {
               <DetailField label="Warranty period" value={formatPeriodMonths(item.warranty_period_months)} />
               <DetailField label="Responsible person" value={item.responsible_employee?.name} />
               <DetailField label="Expiry notification" value={formatNotifyDays(item.expiry_notification_days)} />
-              <DetailField label="Remarks" value={item.remarks} fullWidth />
+              <DetailField label="Remarks" value={<RichTextDisplay value={item.remarks} />} fullWidth />
             </DetailGrid>
             {itemDocuments.length > 0 && (
               <div className="warranty-detail-item__documents">

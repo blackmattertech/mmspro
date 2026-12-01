@@ -1,4 +1,5 @@
 import { formatTaskDateTimeDetail } from '../../lib/taskDateUtils'
+import { plainTextFromRich } from '../../lib/richText'
 import './TaskReminderModal.css'
 
 export default function TaskReminderModal({ reminder, onDismiss, onOpen }) {
@@ -31,8 +32,8 @@ export default function TaskReminderModal({ reminder, onDismiss, onOpen }) {
           <p className="task-reminder-modal__due">
             Due {dueLabel === '—' ? 'soon' : dueLabel}
           </p>
-          {reminder.short_description ? (
-            <p className="task-reminder-modal__summary">{reminder.short_description}</p>
+          {plainTextFromRich(reminder.short_description) ? (
+            <p className="task-reminder-modal__summary">{plainTextFromRich(reminder.short_description)}</p>
           ) : (
             <p className="task-reminder-modal__summary">This task reminder is due now.</p>
           )}

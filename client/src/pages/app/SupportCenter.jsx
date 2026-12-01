@@ -32,6 +32,7 @@ import CreateTicketModal from '../../components/support/CreateTicketModal'
 import { PriorityPill, SlaPill, StatusPill } from '../../components/support/TicketPills'
 import TruncatedText from '../../components/shared/TruncatedText'
 import { plainTextFromRich } from '../../lib/richText'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 import '../../components/company/CompanyShared.css'
 import '../../components/shared/TableFilterToolbar.css'
 import '../../components/shared/TableColumnPicker.css'
@@ -314,12 +315,11 @@ export default function SupportCenter() {
                   <tr>
                     {visibleColumnIds.map((columnId) => {
                       if (columnId === 'actions') return <th key={columnId}>Actions</th>
-                      const col = columnDefs.find((item) => item.id === columnId)
                       return (
                         <DataColumnHead
                           key={columnId}
                           columnId={columnId}
-                          label={col?.label || columnId}
+                          label={columnHeaderLabel(columnDefs, columnId)}
                           filters={columnFilters}
                           onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)}
                         />
