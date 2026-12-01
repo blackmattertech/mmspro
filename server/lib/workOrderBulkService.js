@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '../services/supabase.js'
 import { generateWorkOrderNumber } from './workOrderService.js'
+import { plainTextFromRich } from './richText.js'
 import { buildManualWorkOrderFormSchema } from './manualWorkOrderForm.js'
 import {
   buildWorkbook,
@@ -169,7 +170,8 @@ export async function bulkImportWorkOrders(orgId, profileId, buffer) {
         assigned_location_id: location?.id || department?.location_id || null,
         priority,
         problem_description: problem || null,
-        short_description: shortDescription || clipToLimit(fieldLimits, 'short_description', problem, { soft: true }),
+        short_description: plainTextFromRich(shortDescription)
+          || clipToLimit(fieldLimits, 'short_description', plainTextFromRich(problem), { soft: true }),
         work_center: String(row['Work Center'] || '').trim() || null,
         equipment_id: equipment?.id || null,
         special_instructions: String(row['Special Instructions'] || '').trim() || null,

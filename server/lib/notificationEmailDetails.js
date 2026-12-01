@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '../services/supabase.js'
 import { loadTimelineActors } from './timelineActors.js'
 import { formatCalendarDate } from './displayDate.js'
+import { plainTextFromRich } from './richText.js'
 
 function prettyLabel(value) {
   return String(value || '')
@@ -10,7 +11,7 @@ function prettyLabel(value) {
 }
 
 function pushDetail(rows, label, value) {
-  const text = value == null ? '' : String(value).trim()
+  const text = value == null ? '' : plainTextFromRich(value)
   if (!text) return
   rows.push({ label, value: text })
 }
@@ -20,7 +21,7 @@ function normalizeExplicitDetails(raw) {
   return raw
     .map((row) => ({
       label: String(row?.label || '').trim(),
-      value: row?.value == null ? '' : String(row.value).trim(),
+      value: row?.value == null ? '' : plainTextFromRich(row.value),
     }))
     .filter((row) => row.label && row.value)
 }
@@ -73,7 +74,7 @@ async function equipmentLabel(orgId, equipmentId) {
 }
 
 function clipDetail(value, max = 280) {
-  const text = String(value || '').trim()
+  const text = plainTextFromRich(value)
   if (!text) return ''
   return text.length > max ? `${text.slice(0, max - 3)}…` : text
 }
@@ -168,7 +169,7 @@ async function loadWorkOrderDetails(orgId, workOrderId) {
 /** Short description from detail rows (for email subjects). */
 export function shortDescriptionFromDetails(details = []) {
   const row = (details || []).find((item) => /^short description$/i.test(String(item?.label || '')))
-  const text = row?.value == null ? '' : String(row.value).trim()
+  const text = row?.value == null ? '' : plainTextFromRich(row.value)
   return text || ''
 }
 

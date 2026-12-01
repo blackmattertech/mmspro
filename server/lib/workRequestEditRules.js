@@ -4,6 +4,7 @@
  * No database access here so the rules stay easy to test.
  */
 import { isBreakdownJobNature } from './jobNatureField.js'
+import { plainTextFromRich } from './richText.js'
 
 /** Request statuses a requester may still change while no technician is assigned. */
 export const SUBMITTED_EDITABLE_STATUSES = [
@@ -67,7 +68,7 @@ const CHANGE_LABELS = {
 }
 
 function displayValue(value) {
-  const out = text(value)
+  const out = plainTextFromRich(value)
   return out || 'none'
 }
 
@@ -83,8 +84,8 @@ function clip(value, max = 80) {
 export function diffWorkRequestFields(before = {}, after = {}, keys = Object.keys(CHANGE_LABELS)) {
   const changes = []
   for (const key of keys) {
-    const from = text(before[key])
-    const to = text(after[key])
+    const from = plainTextFromRich(before[key])
+    const to = plainTextFromRich(after[key])
     if (from === to) continue
     changes.push({ key, label: CHANGE_LABELS[key] || key, from: displayValue(from), to: displayValue(to) })
   }

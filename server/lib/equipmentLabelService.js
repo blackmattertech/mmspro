@@ -2,6 +2,7 @@ import { supabaseAdmin } from '../services/supabase.js'
 import { loadOrgFields } from './equipmentFieldService.js'
 import { ensureEquipmentQrCodes, orderedParentFields } from './equipmentService.js'
 import { buildEquipmentLabelPdf } from './equipmentLabelPdf.js'
+import { plainTextFromRich } from './richText.js'
 import {
   COPY_MAX,
   LABEL_CAP,
@@ -43,9 +44,9 @@ function httpError(message, status = 400) {
 function valueTextOf(item) {
   if (!item) return ''
   if (Array.isArray(item.value_json?.values)) {
-    return item.value_json.values.map((value) => String(value || '').trim()).filter(Boolean).join(', ')
+    return item.value_json.values.map((value) => plainTextFromRich(value)).filter(Boolean).join(', ')
   }
-  return String(item.value_text ?? '').trim()
+  return plainTextFromRich(item.value_text)
 }
 
 function stringList(value, max = 200) {

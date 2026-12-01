@@ -1,6 +1,7 @@
 import PDFDocument from 'pdfkit'
 import { UNIFIED_COLUMNS, columnsForReport, formatReportValue } from './reportConstants.js'
 import { formatDisplayDate } from './displayDate.js'
+import { plainTextFromRich } from './richText.js'
 
 const MARGIN = 32
 const INK = '#000000'
@@ -11,21 +12,25 @@ function cellText(columnId, value) {
 }
 
 function wrapText(doc, text, width, maxLines = 8) {
-  const words = String(text || '').split(/\s+/).filter(Boolean)
-  if (!words.length) return ['']
+  const paragraphs = String(text || '').split(/\r?\n/)
   const lines = []
-  let current = words[0]
-  for (let i = 1; i < words.length; i += 1) {
-    const next = `${current} ${words[i]}`
-    if (doc.widthOfString(next) <= width) {
-      current = next
-    } else {
-      lines.push(current)
-      current = words[i]
+  for (const paragraph of paragraphs) {
+    const words = paragraph.split(/[ \t]+/).filter(Boolean)
+    if (!words.length) continue
+    let current = words[0]
+    for (let i = 1; i < words.length; i += 1) {
+      const next = `${current} ${words[i]}`
+      if (doc.widthOfString(next) <= width) {
+        current = next
+      } else {
+        lines.push(current)
+        current = words[i]
+      }
     }
+    lines.push(current)
+    if (lines.length >= maxLines) break
   }
-  lines.push(current)
-  return lines.slice(0, maxLines)
+  return lines.length ? lines.slice(0, maxLines) : ['']
 }
 
 function strokeRect(doc, x, y, w, h, fill) {
@@ -355,8 +360,8 @@ export function buildActivityFilterValues(query = {}, options = {}) {
   const catalogParts = []
   if (catalogFilters && typeof catalogFilters === 'object') {
     for (const field of options.catalog_fields || []) {
-      const value = catalogFilters[field.id]
-      if (!String(value || '').trim()) continue
+      const value = plainTextFromRich(catalogFilters[field.id])
+      if (!value) continue
       catalogParts.push(`${field.name}: ${value}`)
     }
   }

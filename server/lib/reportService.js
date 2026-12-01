@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { supabaseAdmin } from '../services/supabase.js'
 import { cumulativeFromOffset } from '../shared/meterCycle.js'
+import { plainTextFromRich } from './richText.js'
 import { sanitizeDailyLogMaterials, rollupMaterialsFromLogs } from './workOrderDailyLogService.js'
 import { displayWorkOrderNumber } from './workOrderService.js'
 import { resolveLivePlanStatus } from './pmSchedule.js'
@@ -143,11 +144,11 @@ function parseJsonValue(raw) {
 function formatDosDonts(raw) {
   const parsed = parseJsonValue(raw)
   if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-    const dos = String(parsed.dos || '').trim()
-    const donts = String(parsed.donts || parsed.dont || '').trim()
+    const dos = plainTextFromRich(parsed.dos)
+    const donts = plainTextFromRich(parsed.donts || parsed.dont)
     return [dos && `Do: ${dos}`, donts && `Don't: ${donts}`].filter(Boolean).join('\n')
   }
-  return String(raw || '').trim()
+  return plainTextFromRich(raw)
 }
 
 function formatPermitType(row) {
@@ -182,7 +183,7 @@ function materialQtyTotal(raw) {
 
 function matchesSearch(haystack, search) {
   if (!search) return true
-  return String(haystack || '').toLowerCase().includes(search)
+  return plainTextFromRich(haystack).toLowerCase().includes(search)
 }
 
 /** Interactive UI reports use a lower cap; export/PDF paths set for_export. */
@@ -444,14 +445,14 @@ async function enrichWorkOrders(orgId, workOrders) {
 
 function formatDosDontsCell(value) {
   if (value == null || value === '') return ''
-  if (typeof value === 'string') return value
-  if (typeof value !== 'object') return String(value)
+  if (typeof value === 'string') return formatDosDonts(value)
+  if (typeof value !== 'object') return plainTextFromRich(value)
   const dos = Array.isArray(value.dos)
-    ? value.dos.filter(Boolean).join('; ')
-    : String(value.dos || '').trim()
+    ? value.dos.map((item) => plainTextFromRich(item)).filter(Boolean).join('; ')
+    : plainTextFromRich(value.dos)
   const donts = Array.isArray(value.donts)
-    ? value.donts.filter(Boolean).join('; ')
-    : String(value.donts || '').trim()
+    ? value.donts.map((item) => plainTextFromRich(item)).filter(Boolean).join('; ')
+    : plainTextFromRich(value.donts)
   return [dos && `Do's: ${dos}`, donts && `Don'ts: ${donts}`].filter(Boolean).join(' | ')
 }
 
@@ -466,16 +467,16 @@ function logRowFrom(log, workOrder, now) {
   const labour = snap.labour_count != null && snap.labour_count !== ''
     ? Number(snap.labour_count) || 0
     : Number(log.labour_count) || 0
-  const workDone = String(snap.work_done || log.work_done || '').trim()
-  const remarks = String(
+  const workDone = plainTextFromRich(snap.work_done || log.work_done || '')
+  const remarks = plainTextFromRich(
     snap.execution_remarks || snap.remarks || log.remarks || '',
-  ).trim()
+  )
   return {
     id: log.id,
     log_date: log.log_date,
     day_status: log.day_status,
     wo_number: workOrder?.wo_number || '',
-    short_description: workOrder?.short_description || '',
+    short_description: plainTextFromRich(workOrder?.short_description || ''),
     plant: workOrder?.plant || '',
     equipment: workOrder?.equipment || '',
     assignees: workOrder?.assignees || '',
@@ -486,14 +487,14 @@ function logRowFrom(log, workOrder, now) {
     labour,
     materials: formatMaterialsCell(materialRows),
     work_done: workDone,
-    job_description: String(snap.job_description || '').trim(),
-    root_cause: String(snap.root_cause || '').trim(),
-    action_taken: String(snap.action_taken || '').trim(),
-    special_tools_used: String(snap.special_tools_used || '').trim(),
-    safety_precautions: String(snap.safety_precautions || '').trim(),
+    job_description: plainTextFromRich(snap.job_description),
+    root_cause: plainTextFromRich(snap.root_cause),
+    action_taken: plainTextFromRich(snap.action_taken),
+    special_tools_used: plainTextFromRich(snap.special_tools_used),
+    safety_precautions: plainTextFromRich(snap.safety_precautions),
     dos_and_donts: formatDosDontsCell(snap.dos_and_donts),
-    lessons_learned: String(snap.lessons_learned || '').trim(),
-    execution_remarks: String(snap.execution_remarks || '').trim(),
+    lessons_learned: plainTextFromRich(snap.lessons_learned),
+    execution_remarks: plainTextFromRich(snap.execution_remarks),
     remarks,
     wo_status: workOrder?.status || '',
     priority: workOrder?.priority || '',
@@ -770,7 +771,7 @@ async function buildOverdueReport(orgId, filters, now) {
       return {
         id: row.id,
         wo_number: row.wo_number,
-        short_description: row.short_description,
+        short_description: plainTextFromRich(row.short_description),
         plant: row.plant,
         department: row.department,
         priority: row.priority || '',
@@ -1142,9 +1143,9 @@ async function buildWorkRequestReport(orgId, filters) {
         ? (equipment.code ? `${equipment.code} — ${equipment.name}` : equipment.name)
         : '',
       reported_by: reporter?.name || reporter?.full_name || '',
-      short_description: row.short_description || '',
-      problem_description: row.problem_description || '',
-      remarks: row.remarks || '',
+      short_description: plainTextFromRich(row.short_description),
+      problem_description: plainTextFromRich(row.problem_description),
+      remarks: plainTextFromRich(row.remarks),
       execution_status: row.execution_status || '',
       is_breakdown: row.is_breakdown ? 'Yes' : 'No',
       _order_from_id: row.order_from_department_id || null,
@@ -1405,16 +1406,18 @@ async function buildUnifiedReport(orgId, filters, now) {
     const reporterId = workRequest?.requested_by || row.requester_id || null
     const reporter = reporterId ? peopleMap.get(reporterId) : null
     const orderType = resolveOrderType(row, workRequest)
-    const shortDescription = workRequest?.short_description
+    const shortDescription = plainTextFromRich(
+      workRequest?.short_description
       || row.short_description
       || row.problem_description
-      || ''
+      || '',
+    )
     const woLogs = logsByWo.get(row.id) || []
     const formMaterials = parseMaterialList(row.material_consumed)
     const logMaterials = rollupMaterialsFromLogs(woLogs)
     const materialConsumed = formatMaterialsCell(formMaterials.length ? formMaterials : logMaterials)
     const workDone = woLogs
-      .map((log) => String(log.work_done || '').trim())
+      .map((log) => plainTextFromRich(log.work_done))
       .filter(Boolean)
       .join('\n')
     const assignedDept = row.assigned_department_id
@@ -1444,8 +1447,8 @@ async function buildUnifiedReport(orgId, filters, now) {
       reported_by: reporter?.name || reporter?.full_name || '',
       assignees: assignees.map((item) => item.name).filter(Boolean).join(', '),
       short_description: shortDescription,
-      problem_description: workRequest?.problem_description || row.problem_description || '',
-      remarks: workRequest?.remarks || '',
+      problem_description: plainTextFromRich(workRequest?.problem_description || row.problem_description),
+      remarks: plainTextFromRich(workRequest?.remarks),
       planned_start_at: row.planned_start_at || '',
       planned_end_at: row.planned_end_at || '',
       due_at: workOrderDueAt(row) || '',
@@ -1462,15 +1465,15 @@ async function buildUnifiedReport(orgId, filters, now) {
       permit_issue_at: permitField(row, 'issue_at'),
       permit_expiry_at: permitField(row, 'expiry_at'),
       work_done: workDone,
-      job_description: row.job_description || '',
-      root_cause: row.root_cause || '',
-      action_taken: row.action_taken || '',
+      job_description: plainTextFromRich(row.job_description),
+      root_cause: plainTextFromRich(row.root_cause),
+      action_taken: plainTextFromRich(row.action_taken),
       material_consumed: materialConsumed,
-      special_tools_used: row.special_tools_used || '',
-      safety_precautions: row.safety_precautions || '',
+      special_tools_used: plainTextFromRich(row.special_tools_used),
+      safety_precautions: plainTextFromRich(row.safety_precautions),
       dos_and_donts: formatDosDonts(row.dos_and_donts),
-      lessons_learned: row.lessons_learned || '',
-      execution_remarks: row.execution_remarks || '',
+      lessons_learned: plainTextFromRich(row.lessons_learned),
+      execution_remarks: plainTextFromRich(row.execution_remarks),
       _order_from_id: orderFromId,
       _order_to_id: orderToId,
       _plant_id: plantId,
@@ -1677,7 +1680,7 @@ async function buildTaskReport(orgId, filters) {
       due_date: row.due_date || '',
       start_date: row.start_date || '',
       created_by: row.creator?.full_name || '',
-      short_description: row.short_description || '',
+      short_description: plainTextFromRich(row.short_description),
       vendor: row.vendor?.name || '',
       _plant_id: row.location_id || null,
       _created_by: row.created_by_profile_id || null,

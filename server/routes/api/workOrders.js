@@ -21,6 +21,7 @@ import {
   resolveAssignmentActionFlags,
 } from '../../lib/workOrderAssignmentActions.js'
 import { getSignedUrl, getSignedUrls } from '../../lib/signedUrlCache.js'
+import { plainTextFromRich } from '../../lib/richText.js'
 import {
   applyIlikeSearch,
   applyMappedFilters,
@@ -2061,8 +2062,8 @@ function optionalNumber(value) {
 
 function nativeManualWorkOrderFields(body, fieldLimits) {
   const problemDescription = clipTrimmedToLimit(fieldLimits, 'problem_description', body?.problem_description)
-  const shortDescription = clipTrimmedToLimit(fieldLimits, 'short_description', body?.short_description)
-    || clipTrimmedToLimit(fieldLimits, 'short_description', problemDescription)
+  const shortDescription = clipTrimmedToLimit(fieldLimits, 'short_description', plainTextFromRich(body?.short_description))
+    || clipTrimmedToLimit(fieldLimits, 'short_description', plainTextFromRich(problemDescription), { soft: true })
   const rawPriority = String(body?.priority || '').trim().toLowerCase()
   const permitTypes = Array.isArray(body?.permit_types)
     ? body.permit_types.map((item) => String(item || '').trim()).filter(Boolean)
@@ -2968,18 +2969,22 @@ function assembleDashboardPayload({ byStatus, byLocation, locations, last30, pre
     .sort((a, b) => b.count - a.count)
     .slice(0, 5)
 
-  const recent_orders = (recentRows || []).map((row) => ({
-    id: row.id,
-    wo_number: resolveDisplayWoNumber(row),
-    title: row.short_description || row.problem_description?.slice(0, 80) || 'Work order',
-    summary: row.short_description || row.problem_description?.slice(0, 120) || 'Work order',
-    status: row.status,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    created_by: row.created_by,
-    location_id: row.assigned_location_id,
-    location_name: locationNames.get(row.assigned_location_id) || null,
-  }))
+  const recent_orders = (recentRows || []).map((row) => {
+    const shortText = plainTextFromRich(row.short_description)
+    const problemText = plainTextFromRich(row.problem_description)
+    return {
+      id: row.id,
+      wo_number: resolveDisplayWoNumber(row),
+      title: shortText || problemText.slice(0, 80) || 'Work order',
+      summary: shortText || problemText.slice(0, 120) || 'Work order',
+      status: row.status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      created_by: row.created_by,
+      location_id: row.assigned_location_id,
+      location_name: locationNames.get(row.assigned_location_id) || null,
+    }
+  })
 
   return {
     stats: {
