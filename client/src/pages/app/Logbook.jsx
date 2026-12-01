@@ -23,6 +23,7 @@ import {
   meterFieldText,
   meterListColumns,
 } from '../../lib/meterReading'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 import PersonChip from '../../components/shared/PersonChip'
 import { TABLE_SORT_OPTIONS, selectFilterField, uniqueNameOptions } from '../../lib/tableFilters'
 import { stopTableRowClick, tableRowClickProps } from '../../lib/clickableTableRow'
@@ -318,15 +319,16 @@ export default function Logbook() {
     }
     if (String(column.id).startsWith('field:')) {
       const fieldId = column.fieldId || column.id.slice('field:'.length)
+      const label = columnHeaderLabel(columnDefs, column.id)
       return selectFilterField(
         column.id,
-        column.label,
+        label,
         uniqueNameOptions((hierarchyValueOptions[fieldId] || []).map((value) => ({ name: value }))),
-        `All ${column.label}`,
+        `All ${label}`,
       )
     }
-    return selectFilterField(column.id, column.label, [], `All ${column.label}`)
-  }), [dataColumns, locations, departments, hierarchyValueOptions])
+    return selectFilterField(column.id, columnHeaderLabel(columnDefs, column.id), [], `All ${columnHeaderLabel(columnDefs, column.id)}`)
+  }), [dataColumns, columnDefs, locations, departments, hierarchyValueOptions])
 
   const setColumnFilter = (columnId, value) => {
     setColumnFilters((prev) => {
@@ -522,7 +524,7 @@ export default function Logbook() {
                           <TableColumnHead
                             key={column.id}
                             columnId={column.id}
-                            label={column.label}
+                            label={columnHeaderLabel(columnDefs, column.id)}
                             sort={headerSort}
                             onSort={setHeaderSort}
                             filterValue={columnFilters[column.id] || ''}

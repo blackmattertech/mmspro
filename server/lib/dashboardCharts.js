@@ -3,6 +3,7 @@
  */
 import { supabaseAdmin } from '../services/supabase.js'
 import { formatDisplayDate } from './displayDate.js'
+import { plainTextFromRich } from './richText.js'
 
 const PALETTE = ['#E63946', '#FFB020', '#3B82F6', '#22C55E', '#8B5CF6', '#14B8A6', '#F97316', '#64748B']
 
@@ -761,17 +762,20 @@ async function loadRecentWorkOrders(orgId, locationId, locations, range) {
   const { data, error } = await query
   if (error) throw error
   const names = new Map((locations || []).map((loc) => [loc.id, loc.name]))
-  return (data || []).map((row) => ({
-    id: row.id,
-    wo_number: row.wo_number || String(row.id || '').slice(0, 8).toUpperCase(),
-    title: row.short_description || 'Work order',
-    summary: row.short_description || 'Work order',
-    status: row.status,
-    priority: row.priority || null,
-    created_at: row.created_at,
-    location_id: row.assigned_location_id || null,
-    location_name: names.get(row.assigned_location_id) || null,
-  }))
+  return (data || []).map((row) => {
+    const shortText = plainTextFromRich(row.short_description)
+    return {
+      id: row.id,
+      wo_number: row.wo_number || String(row.id || '').slice(0, 8).toUpperCase(),
+      title: shortText || 'Work order',
+      summary: shortText || 'Work order',
+      status: row.status,
+      priority: row.priority || null,
+      created_at: row.created_at,
+      location_id: row.assigned_location_id || null,
+      location_name: names.get(row.assigned_location_id) || null,
+    }
+  })
 }
 
 async function loadUpcomingPm(orgId, locationId, range) {
@@ -1085,7 +1089,7 @@ async function loadOverdueOrders(orgId, locationId, locations) {
       return {
         id: row.id,
         wo_number: row.wo_number || String(row.id).slice(0, 8).toUpperCase(),
-        title: row.short_description || 'Work order',
+        title: plainTextFromRich(row.short_description) || 'Work order',
         location_name: names.get(row.assigned_location_id) || '—',
         due_at: due,
         days,
@@ -1134,7 +1138,7 @@ async function loadActivity(orgId, locationId) {
       id: `wr-${row.id}`,
       kind: 'work_request',
       title: 'New work request',
-      detail: [row.request_number, row.short_description].filter(Boolean).join(' · '),
+      detail: [row.request_number, plainTextFromRich(row.short_description)].filter(Boolean).join(' · '),
       at: row.created_at,
     })
   }
@@ -1143,7 +1147,7 @@ async function loadActivity(orgId, locationId) {
       id: `wo-${row.id}`,
       kind: 'work_order',
       title: 'Work order created',
-      detail: [row.wo_number, row.short_description].filter(Boolean).join(' · '),
+      detail: [row.wo_number, plainTextFromRich(row.short_description)].filter(Boolean).join(' · '),
       at: row.created_at,
     })
   }

@@ -1005,7 +1005,7 @@ export default function WorkRequestDetailModal({
                     {latestInfoRequest?.message && (
                       <div className="wr-need-info-prompt">
                         <span className="wr-need-info-prompt__label">Requested information</span>
-                        <p>{latestInfoRequest.message}</p>
+                        <RichTextDisplay value={latestInfoRequest.message} empty="" />
                       </div>
                     )}
                     <div className="wr-assign-block">

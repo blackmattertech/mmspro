@@ -8,7 +8,7 @@ import { useOrg } from '../../../hooks/useOrg'
 import { usePermissions } from '../../../hooks/usePermissions'
 import { useCatalogFields } from '../../../hooks/useCatalogFields'
 import { useTableColumnPrefs } from '../../../hooks/useTableColumnPrefs'
-import { mergePickerColumns } from '../../../lib/pickerFields'
+import { columnHeaderLabel, mergePickerColumns } from '../../../lib/pickerFields'
 import { orgPath } from '../../../config/navigation'
 import {
   createCustomReport,
@@ -717,7 +717,7 @@ export default function ReportPage() {
                     <thead>
                       <tr>
                         {visibleCols.map((col) => (
-                          <th key={col.id}>{col.label}</th>
+                          <th key={col.id}>{columnHeaderLabel(visibleCols, col.id)}</th>
                         ))}
                       </tr>
                     </thead>

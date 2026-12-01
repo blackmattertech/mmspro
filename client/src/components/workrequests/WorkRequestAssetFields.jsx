@@ -1,5 +1,7 @@
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
 import DateField from '../ui/DateField'
+import RichTextDisplay from '../shared/RichTextDisplay'
+import { plainTextFromRich } from '../../lib/richText'
 import { dependencyLabel } from '../../lib/assetFieldDependencies'
 import {
   fieldValuesFromEquipment,
@@ -54,14 +56,14 @@ function AssetFieldInput({
     return (
       <label className="company-form__field">
         <span className="company-form__label">{field.name}</span>
-        <input className="company-form__input" type="text" value={text || '—'} readOnly disabled />
+        <input className="company-form__input" type="text" value={plainTextFromRich(text) || '—'} readOnly disabled />
       </label>
     )
   }
 
   const configuredChoices = (field.dropdown_options || []).some((opt) => String(opt ?? '').trim())
   if (options.length === 1) {
-    const text = String(value || options[0] || '').trim()
+    const text = plainTextFromRich(value || options[0] || '')
     return (
       <div className="company-form__field wr-asset-static">
         <span className="company-form__label">{label}</span>
@@ -412,7 +414,7 @@ export function AssetHierarchySummary({ steps }) {
       {rows.map((step) => (
         <div key={step.field_id} className="wo-received-detail__field">
           <dt>{step.field_name}</dt>
-          <dd>{step.value}</dd>
+          <dd><RichTextDisplay value={step.value} /></dd>
         </div>
       ))}
     </dl>

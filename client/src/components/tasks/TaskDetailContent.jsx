@@ -21,6 +21,8 @@ import { formatPhoneDisplay } from '../shared/PhoneInput'
 import { CommentIcon, AttachmentIcon } from './TaskCardIcons'
 import TaskAssigneeAvatars, { resolveTaskAssignees } from './TaskAssigneeAvatars'
 import SpellcheckInput from '../shared/SpellcheckInput'
+import RichTextDisplay from '../shared/RichTextDisplay'
+import { plainTextFromRich } from '../../lib/richText'
 import AttachmentsEvidence, { normalizeAttachmentItem } from '../shared/AttachmentsEvidence'
 import { isWarrantyImageDocument } from '../../config/warrantyDocuments'
 
@@ -374,8 +376,10 @@ export function TaskDetailContent({
                 </DetailMetric>
               </div>
               <div className="task-detail-overview__descriptions">
-                <DetailMetric label="Short Description" value={task.short_description} />
-                <DetailMetric label="Detailed Description" value={task.detailed_description} />
+                <DetailMetric label="Short Description" value={plainTextFromRich(task.short_description)} />
+                <DetailMetric label="Detailed Description">
+                  <RichTextDisplay value={task.detailed_description} />
+                </DetailMetric>
               </div>
             </div>
 
@@ -482,9 +486,15 @@ export function TaskDetailContent({
         {(task.follow_up_remarks || task.next_action || task.completion_remarks) && (
           <DetailCard title="Task Updates">
             <div className="task-detail-updates">
-              <DetailMetric label="Follow-up Remarks" value={task.follow_up_remarks} />
-              <DetailMetric label="Next Action" value={task.next_action} />
-              <DetailMetric label="Completion Remarks" value={task.completion_remarks} />
+              <DetailMetric label="Follow-up Remarks">
+                <RichTextDisplay value={task.follow_up_remarks} />
+              </DetailMetric>
+              <DetailMetric label="Next Action">
+                <RichTextDisplay value={task.next_action} />
+              </DetailMetric>
+              <DetailMetric label="Completion Remarks">
+                <RichTextDisplay value={task.completion_remarks} />
+              </DetailMetric>
             </div>
           </DetailCard>
         )}

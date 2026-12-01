@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useOrg } from '../../hooks/useOrg'
 import { useNotifications } from '../../hooks/useNotifications'
 import { formatDisplayDate } from '../../lib/displayDate'
+import { plainTextFromRich } from '../../lib/richText'
 import './NotificationPanel.css'
 
 function formatTime(date) {
@@ -15,9 +16,9 @@ function formatTime(date) {
 }
 
 function shortDescription(item) {
-  const text = String(item?.data?.short_description || '').replace(/\s+/g, ' ').trim()
+  const text = plainTextFromRich(item?.data?.short_description).replace(/\s+/g, ' ').trim()
   if (!text) return ''
-  const body = String(item?.body || '').trim().toLowerCase()
+  const body = plainTextFromRich(item?.body).toLowerCase()
   const sample = text.slice(0, Math.min(40, text.length)).toLowerCase()
   if (sample && body.includes(sample)) return ''
   return text
@@ -150,8 +151,8 @@ export default function NotificationPanel({ open, onClose, anchorRef }) {
                 className={`notif-panel__item ${item.read ? '' : 'notif-panel__item--unread'}`}
                 onClick={() => openItem(item)}
               >
-                <span className="notif-panel__item-title">{item.title}</span>
-                {item.body && <span className="notif-panel__item-body">{item.body}</span>}
+                <span className="notif-panel__item-title">{plainTextFromRich(item.title)}</span>
+                {plainTextFromRich(item.body) && <span className="notif-panel__item-body">{plainTextFromRich(item.body)}</span>}
                 {description && <span className="notif-panel__item-desc">{description}</span>}
                 <span className="notif-panel__item-time">{formatTime(item.time)}</span>
               </button>

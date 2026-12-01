@@ -12,6 +12,7 @@ import EditIcon from '../ui/EditIcon'
 import SaveAsTemplateButton from '../templates/SaveAsTemplateButton'
 import EmployeeAvatar from '../company/EmployeeAvatar'
 import PersonChip from '../shared/PersonChip'
+import RichTextDisplay from '../shared/RichTextDisplay'
 import WorkOrderAssignmentActions from './WorkOrderAssignmentActions'
 import WorkOrderSectionJourney from './WorkOrderSectionJourney'
 import { formatDisplayDateTime } from '../../lib/displayDate'
@@ -114,7 +115,7 @@ function FieldValue({ field }) {
     )
   }
 
-  return <span>{field.value_text || '—'}</span>
+  return <RichTextDisplay value={field.value_text} />
 }
 
 export default function ReceivedWorkOrderDetailModal({
@@ -292,7 +293,7 @@ export default function ReceivedWorkOrderDetailModal({
               )}
 
               {view.summary && !view.problem_description && !view.work_request && (
-                <p className="wo-received-detail__summary">{view.summary}</p>
+                <RichTextDisplay value={view.summary} className="wo-received-detail__summary" empty="" />
               )}
 
               <WorkOrderSectionJourney

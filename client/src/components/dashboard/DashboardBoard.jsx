@@ -4,6 +4,7 @@ import { useOrg } from '../../hooks/useOrg'
 import { useProfile } from '../../hooks/useProfile'
 import { orgPath } from '../../config/navigation'
 import { formatDisplayDate } from '../../lib/displayDate'
+import { plainTextFromRich } from '../../lib/richText'
 import { DonutChart, MultiTrendChart } from './DashboardWidgets'
 import '../../pages/admin/AdminDashboard.css'
 import './DashboardBoard.css'
@@ -693,8 +694,8 @@ export default function DashboardBoard({
                     <Glyph name={item.kind === 'request' ? 'clipboard' : 'document'} />
                   </span>
                   <div>
-                    <p>{item.title}</p>
-                    <small>{item.detail ? `${item.detail} · ` : ''}{timeAgo(item.at)}</small>
+                    <p>{plainTextFromRich(item.title)}</p>
+                    <small>{plainTextFromRich(item.detail) ? `${plainTextFromRich(item.detail)} · ` : ''}{timeAgo(item.at)}</small>
                   </div>
                 </li>
               ))}
@@ -836,8 +837,8 @@ export default function DashboardBoard({
                 {board.activity.map((item) => (
                   <li key={item.id} className={`activity-list__item activity-list__item--${item.kind}`}>
                     <span>
-                      <strong>{item.title}</strong>
-                      <em>{item.detail || '—'}</em>
+                      <strong>{plainTextFromRich(item.title)}</strong>
+                      <em>{plainTextFromRich(item.detail) || '—'}</em>
                     </span>
                     <time>{timeAgo(item.at)}</time>
                   </li>
@@ -919,7 +920,7 @@ export default function DashboardBoard({
                     ) : overdueOrders.map((order) => (
                       <tr key={order.id}>
                         <td><strong>{order.wo_number}</strong></td>
-                        <td>{order.title}</td>
+                        <td>{plainTextFromRich(order.title) || '—'}</td>
                         <td>{order.location_name}</td>
                         <td>{formatDate(order.due_at)}</td>
                         <td className="is-overdue">{order.days} days</td>

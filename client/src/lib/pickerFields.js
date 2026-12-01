@@ -1,4 +1,5 @@
-import { formatCalendarDate, formatDisplayDateTime } from './displayDate'
+import { formatCalendarDate, formatDisplayDateTime } from './displayDate.js'
+import { plainTextFromRich } from './richText.js'
 
 const LABEL_ALIASES = {
   workcenters: 'workcenter',
@@ -12,6 +13,30 @@ const LABEL_ALIASES = {
 export function canonicalLabel(label) {
   const key = String(label || '').toLowerCase().replace(/[^a-z0-9]+/g, '')
   return LABEL_ALIASES[key] || key
+}
+
+/** Catalog and layout columns are stored as field:<id>. That id is not a header. */
+export function isTechnicalColumnId(value) {
+  return /^(?:field|catalog|custom|system):/i.test(String(value || '').trim())
+}
+
+function readableColumnLabel(value) {
+  const text = String(value || '').trim()
+  if (!text || isTechnicalColumnId(text)) return ''
+  return text
+}
+
+/**
+ * Header text for a table column. Uses the column definition's name.
+ * Never returns a field:/catalog:/custom:/system: id.
+ */
+export function columnHeaderLabel(columnDefs, columnId, extraLabel = '') {
+  const id = String(columnId || '')
+  const col = (columnDefs || []).find((item) => item?.id === id)
+  return readableColumnLabel(col?.label)
+    || readableColumnLabel(col?.fieldName)
+    || readableColumnLabel(extraLabel)
+    || (isTechnicalColumnId(id) ? 'Custom field' : id)
 }
 
 export function mergePickerColumns(baseColumns = [], catalogFields = [], { source = '', includeImages = false } = {}) {
@@ -59,14 +84,14 @@ function storedText(value) {
   if (value == null || value === '') return ''
   if (Array.isArray(value)) return value.map((item) => storedText(item)).filter(Boolean).join(', ')
   if (typeof value === 'object') {
-    if (value.value_text) return String(value.value_text).trim()
-    if (value.label) return String(value.label).trim()
-    if (value.name) return String(value.name).trim()
+    if (value.value_text) return plainTextFromRich(value.value_text)
+    if (value.label) return plainTextFromRich(value.label)
+    if (value.name) return plainTextFromRich(value.name)
     if (Array.isArray(value.values)) return value.values.map((item) => storedText(item)).filter(Boolean).join(', ')
     if (value.value != null) return storedText(value.value)
     return ''
   }
-  return String(value).trim()
+  return plainTextFromRich(value)
 }
 
 function equipmentFieldText(row, fieldId) {
@@ -119,7 +144,7 @@ export function formatPickerValue(row, column) {
   const raw = row?.[column.id]
   if (raw == null || raw === '') return '—'
   if (typeof raw === 'boolean') return raw ? 'Yes' : 'No'
-  if (typeof raw === 'object') return raw.name || raw.label || '—'
+  if (typeof raw === 'object') return plainTextFromRich(raw.name || raw.label) || '—'
   if (/_at$/.test(column.id)) {
     const formatted = formatDisplayDateTime(raw)
     if (formatted) return formatted
@@ -128,5 +153,5 @@ export function formatPickerValue(row, column) {
     const formatted = formatCalendarDate(raw)
     if (formatted) return formatted
   }
-  return String(raw)
+  return plainTextFromRich(raw) || '—'
 }

@@ -21,7 +21,7 @@ import TablePagination from '../shared/TablePagination'
 import { useTablePagination } from '../../hooks/useTablePagination'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { WORK_REQUEST_COLUMNS } from './workRequestColumns'
-import { readCatalogText } from '../../lib/pickerFields'
+import { columnHeaderLabel, readCatalogText } from '../../lib/pickerFields'
 import { workRequestStatusDisplay, tallyWorkRequestStatusCounts } from '../../lib/workRequestStatusLabel'
 import EmployeeAvatar from '../company/EmployeeAvatar'
 import './WorkRequests.css'
@@ -476,21 +476,18 @@ export default function WorkRequestsTable({
           <table className="company-table master-table wr-table">
             <thead>
               <tr>
-                {columns.map((columnId) => {
-                  const col = columnById.get(columnId)
-                  return (
+                {columns.map((columnId) => (
                     <TableColumnHead
                       key={columnId}
                       columnId={columnId}
-                      label={col?.label || columnId}
+                      label={columnHeaderLabel(columnDefs?.length ? columnDefs : WORK_REQUEST_COLUMNS, columnId)}
                       className={cellClassName(columnId)}
                       sort={headerSort}
                       onSort={setHeaderSort}
                       filterValue={columnFilters[columnId] || ''}
                       onFilter={setColumnFilter}
                     />
-                  )
-                })}
+                ))}
                 {(canDuplicate || canSaveTemplate) && (
                   <th className="wr-table__cell wr-table__cell--actions">Actions</th>
                 )}

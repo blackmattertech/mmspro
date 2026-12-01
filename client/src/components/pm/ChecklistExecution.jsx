@@ -3,13 +3,17 @@ import DateField from '../ui/DateField'
 import TimeField from '../ui/TimeField'
 import FilterableSelect from '../ui/FilterableSelect'
 import SpellcheckInput from '../shared/SpellcheckInput'
-import RichTextDisplay from '../shared/RichTextDisplay'
 import PersonChip from '../shared/PersonChip'
 import { useOrg } from '../../hooks/useOrg'
 import { useProfile } from '../../hooks/useProfile'
 import { getOrgAssetSignedUrl } from '../../lib/orgAssets'
 import { formatDisplayDateTime } from '../../lib/displayDate'
-import { isRichTextEmpty, plainTextFromRich } from '../../lib/richText'
+import { isRichTextEmpty } from '../../lib/richText'
+import {
+  CHECKLIST_EXTRA_COLUMNS,
+  checklistExtraKey,
+  checklistExtraValue,
+} from '../../../../shared/checklistColumns.js'
 import './Pm.css'
 
 export function isFieldComplete(field, value) {
@@ -120,6 +124,42 @@ function buildChecklistMeta(record, recordKind, capturedAt) {
   return rows
 }
 
+function optionTone(option) {
+  const text = String(option || '').trim()
+  if (/^(yes|ok|pass|done)$/i.test(text)) return 'is-yes'
+  if (/^(no|fail|failing)$/i.test(text)) return 'is-no'
+  if (/^(na|n\/a|not applicable)$/i.test(text)) return 'is-na'
+  return ''
+}
+
+function ChecklistBooleanChoice({ name, value, disabled, onChange, ariaLabel }) {
+  return (
+    <div className="pm-checklist-options" role="radiogroup" aria-label={ariaLabel}>
+      {[
+        { option: true, label: 'Yes' },
+        { option: false, label: 'No' },
+      ].map(({ option, label }) => {
+        const selected = value === option
+        return (
+          <label
+            key={label}
+            className={`pm-checklist-option ${optionTone(label)}${selected ? ' is-selected' : ''}`.trim()}
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={selected}
+              disabled={disabled}
+              onChange={() => onChange(option)}
+            />
+            <span>{label}</span>
+          </label>
+        )
+      })}
+    </div>
+  )
+}
+
 function ChecklistAnswer({ field, value, disabled, onChange }) {
   const id = `pm-cl-${field.id}`
 
@@ -154,13 +194,7 @@ function ChecklistAnswer({ field, value, disabled, onChange }) {
       <div className="pm-checklist-options" role="radiogroup" aria-label={field.name}>
         {(field.options || []).map((option) => {
           const selected = value === option
-          const tone = /^(yes|ok|pass|done)$/i.test(String(option).trim())
-            ? 'is-yes'
-            : /^(no|fail|failing)$/i.test(String(option).trim())
-              ? 'is-no'
-              : /^(na|n\/a|not applicable)$/i.test(String(option).trim())
-                ? 'is-na'
-                : ''
+          const tone = optionTone(option)
           return (
             <label
               key={option}
@@ -228,6 +262,34 @@ function ChecklistAnswer({ field, value, disabled, onChange }) {
       disabled={disabled}
       placeholder={placeholder}
       onChange={(e) => onChange(e.target.value)}
+    />
+  )
+}
+
+function ChecklistExtraCell({ column, fieldId, values, disabled, onChange }) {
+  const mapKey = checklistExtraKey(fieldId, column.key)
+  if (!mapKey) return null
+  const value = checklistExtraValue(values, fieldId, column.key)
+
+  if (column.valueType === 'boolean') {
+    return (
+      <ChecklistBooleanChoice
+        name={`pm-cl-extra-${mapKey}`}
+        value={value}
+        disabled={disabled}
+        onChange={(next) => onChange(mapKey, next)}
+        ariaLabel={column.label}
+      />
+    )
+  }
+
+  return (
+    <SpellcheckInput
+      className="company-form__input"
+      value={value ?? ''}
+      disabled={disabled}
+      onChange={(e) => onChange(mapKey, e.target.value)}
+      aria-label={column.label}
     />
   )
 }
@@ -450,12 +512,22 @@ export default function ChecklistExecution({
                 <table className="pm-checklist-table">
                   <thead>
                     <tr>
-                      <th colSpan={3} className="pm-checklist-table__section">{group.name}</th>
+                      <th colSpan={3 + CHECKLIST_EXTRA_COLUMNS.length} className="pm-checklist-table__section">
+                        {group.name}
+                      </th>
                     </tr>
                     <tr>
                       <th className="pm-checklist-table__col-no">#</th>
-                      <th className="pm-checklist-table__col-q">Question / item</th>
-                      <th className="pm-checklist-table__col-a">Response</th>
+                      <th className="pm-checklist-table__col-q">Checklist item</th>
+                      <th className="pm-checklist-table__col-action">Action performance</th>
+                      {CHECKLIST_EXTRA_COLUMNS.map((column) => (
+                        <th
+                          key={column.key}
+                          className={`pm-checklist-table__col-extra pm-checklist-table__col-extra--${column.key}`}
+                        >
+                          {column.label}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody>
@@ -472,27 +544,28 @@ export default function ChecklistExecution({
                               {field.is_required ? <span className="pm-checklist-item__required">*</span> : null}
                             </span>
                           </td>
-                          <td className="pm-checklist-table__col-a">
+                          <td className="pm-checklist-table__col-action">
                             <ChecklistAnswer
                               field={field}
                               value={answer}
                               disabled={disabled}
                               onChange={(next) => setValue(field.id, next)}
                             />
-                            {done && field.field_type === 'multiline' ? (
-                              <span className="pm-checklist-table__selected">
-                                Selected: <RichTextDisplay value={answer} empty="" />
-                              </span>
-                            ) : null}
-                            {done && field.field_type !== 'checkbox' && field.field_type !== 'multiline' ? (
-                              <span className="pm-checklist-table__selected">
-                                Selected: {plainTextFromRich(answer) || String(answer)}
-                              </span>
-                            ) : null}
-                            {done && field.field_type === 'checkbox' ? (
-                              <span className="pm-checklist-table__selected">Selected: Done</span>
-                            ) : null}
                           </td>
+                          {CHECKLIST_EXTRA_COLUMNS.map((column) => (
+                            <td
+                              key={column.key}
+                              className={`pm-checklist-table__col-extra pm-checklist-table__col-extra--${column.key}`}
+                            >
+                              <ChecklistExtraCell
+                                column={column}
+                                fieldId={field.id}
+                                values={values}
+                                disabled={disabled}
+                                onChange={setValue}
+                              />
+                            </td>
+                          ))}
                         </tr>
                       )
                     })}

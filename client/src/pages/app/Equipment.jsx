@@ -31,7 +31,7 @@ import TableFilterToolbar from '../../components/shared/TableFilterToolbar'
 import { useTablePagination } from '../../hooks/useTablePagination'
 import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
 import { useConfirmDelete } from '../../hooks/useConfirmDelete'
-import { equipmentImageSrc, formatPickerValue } from '../../lib/pickerFields'
+import { columnHeaderLabel, equipmentImageSrc, formatPickerValue } from '../../lib/pickerFields'
 import { orderedHierarchyFields } from '../../lib/assetHierarchy'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { TABLE_SORT_OPTIONS, compactFilters, uniqueNameOptions, ACTIVE_STATUS_FILTER } from '../../lib/tableFilters'
@@ -543,14 +543,13 @@ export default function Equipment() {
                         )}
                         {equipmentVisibleColumnIds.map((columnId) => {
                           if (columnId === 'actions') return canManage ? <th key={columnId}>Actions</th> : null
-                          const col = equipmentPickerColumns.find((item) => item.id === columnId)
                           const filterKey = columnId === 'active' ? 'status' : columnId
                           const canFilter = HEADER_FILTERABLE.has(columnId)
                           return (
                             <TableColumnHead
                               key={columnId}
                               columnId={columnId}
-                              label={col?.label || columnId}
+                              label={columnHeaderLabel(equipmentPickerColumns, columnId)}
                               filterValue={canFilter ? (columnFilters[filterKey] || '') : ''}
                               onFilter={canFilter ? setColumnFilter : undefined}
                             />

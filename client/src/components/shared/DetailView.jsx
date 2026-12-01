@@ -1,4 +1,5 @@
 import './DetailView.css'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 
 export function DetailView({ children, className = '' }) {
   return <div className={`detail-view ${className}`.trim()}>{children}</div>
@@ -34,7 +35,7 @@ export function DetailTable({ columns, rows, emptyLabel = 'No items.' }) {
         <thead>
           <tr>
             {columns.map((col) => (
-              <th key={col.id}>{col.label}</th>
+              <th key={col.id}>{columnHeaderLabel(columns, col.id)}</th>
             ))}
           </tr>
         </thead>

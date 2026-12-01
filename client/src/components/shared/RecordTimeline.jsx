@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import EmployeeAvatar from '../company/EmployeeAvatar'
 import ImageLightbox from './ImageLightbox'
+import RichTextDisplay from './RichTextDisplay'
 import { downloadFromUrl } from '../../lib/fileDownload'
 import { getWorkOrderFileSignedUrl } from '../../lib/workOrderAssets'
 import { getWorkOrderFiles, isImageFileItem } from '../../lib/workOrderFileValues'
@@ -235,7 +236,9 @@ export default function RecordTimeline({
             <span className="wr-timeline__event">
               {timelineEventLabel(ev)}
             </span>
-            {ev.message ? <p className="wr-timeline__message">{ev.message}</p> : null}
+            {ev.message ? (
+              <RichTextDisplay value={ev.message} className="wr-timeline__message" empty="" />
+            ) : null}
             <TimelineAttachments files={filesFromMetadata(ev.metadata)} />
             <time className="wr-timeline__time" dateTime={ev.created_at}>
               {formatTimelineDate(ev.created_at)}

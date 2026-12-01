@@ -63,6 +63,7 @@ export default function ScheduledWorkOrders() {
     fieldFilter = { field: '', value: '' },
     locations = [],
     pmVisibleColumnIds,
+    pmColumnDefs,
     columnFilters = {},
     setColumnFilter,
     headerSort = null,
@@ -249,6 +250,7 @@ export default function ScheduledWorkOrders() {
       setPlanModal({
         ...(applied?.payload || {}),
         __template: true,
+        __templateKey: applied?.id || row.id,
       })
     } catch (err) {
       setError(err.message || 'Could not apply template')
@@ -409,6 +411,7 @@ export default function ScheduledWorkOrders() {
           <PmPlansTable
             plans={filteredPlans}
             totalCount={plans.length}
+            columnDefs={pmColumnDefs}
             visibleColumnIds={pmVisibleColumnIds}
             canAdd={canAdd}
             canEdit={canEdit}
@@ -484,6 +487,7 @@ export default function ScheduledWorkOrders() {
           saving={saving}
           onClose={closePlanModal}
           onSave={handleSavePlan}
+          onApplyTemplate={canAdd ? handleApplyTemplate : undefined}
         />
       )}
       {deleteModal}

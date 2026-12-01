@@ -1,8 +1,9 @@
 import { SOURCE_LABELS } from '../data/calendarDemo.js'
+import { plainTextFromRich } from './richText.js'
 
 /** Visible calendar label: short description / name, not document number. */
 export function calendarEventLabel(event) {
-  const text = String(event?.title || '').trim()
+  const text = plainTextFromRich(event?.title)
   return text || SOURCE_LABELS[event?.source] || 'Item'
 }
 

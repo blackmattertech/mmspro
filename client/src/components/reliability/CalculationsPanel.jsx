@@ -4,6 +4,7 @@ import '../shared/ListTableChrome.css'
 import { isColumnFilterActive, matchesColumnFilter } from '../../lib/columnFilter'
 import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
 import ReliabilityTableToolbar, { ReliabilityColumnPicker } from './ReliabilityTableToolbar'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 
 const CALC_COLUMNS = [
   { id: 'metric', label: 'Metric', defaultVisible: true },
@@ -99,7 +100,7 @@ function FormulaTable({
                     <TableColumnHead
                       key={col.id}
                       columnId={col.id}
-                      label={col.label}
+                      label={columnHeaderLabel(visibleColumns, col.id)}
                       sort={sort}
                       onSort={setSort}
                       filterKind="text"

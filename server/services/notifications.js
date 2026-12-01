@@ -8,6 +8,7 @@ import { loadTimelineActors } from '../lib/timelineActors.js'
 import { getSignedUrlForEmail } from '../lib/signedUrlCache.js'
 import { isEmailConfigured, sendNotificationEmail } from './email.js'
 import { departmentProfileIds } from '../lib/notificationRecipients.js'
+import { plainTextFromRich } from '../lib/richText.js'
 import {
   buildNotificationEmailDetails,
   notificationEmailSubject,
@@ -45,7 +46,7 @@ const shortDescCache = new Map()
 const shortDescInflight = new Map()
 
 function clipText(value, max = SHORT_DESCRIPTION_MAX) {
-  const text = String(value || '').replace(/\s+/g, ' ').trim()
+  const text = plainTextFromRich(value).replace(/\s+/g, ' ').trim()
   if (!text) return ''
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }
@@ -187,7 +188,7 @@ export async function attachNotificationShortDescriptions(orgId, items = []) {
 }
 
 function pushBodyWithShortDescription(body, short) {
-  const summary = String(body || '').trim()
+  const summary = plainTextFromRich(body)
   const text = clipText(short)
   if (!text || alreadyIncludes(summary, text)) return summary
   return summary ? `${summary}\n${text}` : text
@@ -362,7 +363,7 @@ async function sendWorkNotificationEmail(userId, { title, body, data = {}, url =
   } catch (err) {
     console.warn('Notification actor lookup failed:', err.message)
   }
-  const message = String(data.message || '').trim()
+  const message = plainTextFromRich(data.message)
   const details = await resolveEmailDetails(hint.org_id, data)
   return sendNotificationEmail({
     to: recipient.email,
@@ -391,10 +392,12 @@ async function sendPush(userId, { title, body, data = {}, url = '/', notificatio
   const tokens = rows.map((row) => row.token)
   const payloadData = asFcmData({
     ...data,
+    ...(data.message != null ? { message: plainTextFromRich(data.message) } : {}),
+    ...(data.short_description != null ? { short_description: clipText(data.short_description) } : {}),
     url: url || '/',
     notification_id: notificationId || '',
-    title,
-    body: body || '',
+    title: plainTextFromRich(title),
+    body: plainTextFromRich(body),
     sound: soundForPayload({ title, data }),
   })
 

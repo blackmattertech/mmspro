@@ -13,6 +13,7 @@ import { cumulativeFromOffset, formatMeterStamp, formatMeterValue } from '../../
 import { formatCalendarDate, formatDisplayDateTime } from '../../lib/displayDate'
 import { formatWarrantyReminderLabel } from '../../lib/warrantyReminderLabel'
 import PersonChip from '../shared/PersonChip'
+import RichTextDisplay from '../shared/RichTextDisplay'
 import './EquipmentDetail.css'
 
 const HIDDEN_FIELD_NAMES = new Set([
@@ -296,7 +297,7 @@ export default function EquipmentDetail({
                       {fact.icon === 'pin' && fact.value && <PinIcon />}
                       {fact.icon === 'dept' && fact.value && <DeptIcon />}
                       {fact.icon === 'date' && fact.value && <DateIcon />}
-                      {fact.value || '—'}
+                      <RichTextDisplay value={fact.value} />
                     </span>
                   )}
                 </dd>

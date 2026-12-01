@@ -304,7 +304,9 @@ export default function RichTextEditor({
     const current = normalizeRichTextValue(editor.getHTML())
     if (next === current) return
     if (normalizeRichTextValue(next) === current) return
-    editor.commands.setContent(next || '', false)
+    // TipTap 3 takes an options object. The old boolean `false` is ignored and
+    // emitUpdate defaults to true, which echoes an empty update and wipes prefilled forms.
+    editor.commands.setContent(next || '', { emitUpdate: false })
     hardResetFormattingUi(editor)
   }, [editor, value])
 

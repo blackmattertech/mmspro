@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useOrg } from '../../hooks/useOrg'
 import { orgPath } from '../../config/navigation'
 import { useCatalogFields } from '../../hooks/useCatalogFields'
-import { canonicalLabel, readCatalogText } from '../../lib/pickerFields'
+import { canonicalLabel, columnHeaderLabel, readCatalogText } from '../../lib/pickerFields'
 import { formatWorkOrderDate } from '../../lib/workOrderTableUtils'
 import { stopTableRowClick, tableRowClickProps } from '../../lib/clickableTableRow'
 import { useTablePagination } from '../../hooks/useTablePagination'
@@ -163,11 +163,23 @@ const WorkOrderTableRow = memo(function WorkOrderTableRow({
       <td onClick={stopTableRowClick}>
         <div className="company-table__actions">
           {['completed', 'verified', 'closed'].includes(order.status) && (
-            <RecordPdfButton
-              moduleKey="work_order"
-              recordId={order.id}
-              filename={`${order.wo_number || 'work-order'}.pdf`}
-            />
+            <>
+              <RecordPdfButton
+                moduleKey="work_order"
+                recordId={order.id}
+                filename={`${order.wo_number || 'work-order'}.pdf`}
+                title="Download work order PDF"
+              />
+              {order.source_type === 'preventive_maintenance' && (
+                <RecordPdfButton
+                  moduleKey="work_order"
+                  recordId={order.id}
+                  path={`/api/records/work_order/${order.id}/checklist/pdf`}
+                  filename={`${order.wo_number || 'work-order'}-checklist-annexure.pdf`}
+                  title="Download checklist annexure"
+                />
+              )}
+            </>
           )}
           {onApprove && (canApproveOrder
             ? canApproveOrder(order)
@@ -290,10 +302,6 @@ export default function WorkOrdersTable({
     }
     return defs
   }, [columns, columnLabels, formFields])
-  const labelById = useMemo(
-    () => new Map(columnDefs.map((col) => [col.id, col.label])),
-    [columnDefs],
-  )
   const {
     visibleColumnIds,
     columnOrder,
@@ -316,7 +324,7 @@ export default function WorkOrdersTable({
       case 'wo_number':
         return order.wo_number || '—'
       case 'summary': {
-        const text = String(order.short_description || order.summary || '').trim() || '—'
+        const text = plainTextFromRich(order.short_description || order.summary) || '—'
         return (
           <TruncatedText className="company-table__name" text={text}>
             {text}
@@ -441,7 +449,7 @@ export default function WorkOrdersTable({
               <TableColumnHead
                 key={column}
                 columnId={column}
-                label={labelById.get(column) || COLUMN_CONFIG[column]?.label || column}
+                label={columnHeaderLabel(columnDefs, column, COLUMN_CONFIG[column]?.label)}
                 sort={headerSort}
                 onSort={onHeaderSort}
                 filterValue={columnFilters[column] || ''}

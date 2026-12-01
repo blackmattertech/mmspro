@@ -18,6 +18,7 @@ import { useTableColumnPrefs } from '../../hooks/useTableColumnPrefs'
 import { TABLE_SORT_OPTIONS, applyTableFilters, compactFilters, uniqueNameOptions, selectFilterField } from '../../lib/tableFilters'
 import { stopTableRowClick, tableRowClickProps } from '../../lib/clickableTableRow'
 import { orgPath } from '../../config/navigation'
+import { columnHeaderLabel } from '../../lib/pickerFields'
 import MastersBack from '../../components/company/MastersBack'
 import { formatCityDisplay } from '../../lib/indiaLocations'
 import { bulkUploadVendors, exportVendors, getVendorsTemplate } from '../../lib/api-vendors'
@@ -324,7 +325,7 @@ export default function Vendors() {
                         <DataColumnHead
                           key={col.id}
                           columnId={col.id}
-                          label={col.label}
+                          label={columnHeaderLabel(VENDOR_COLUMNS, col.id)}
                           filters={columnFilters}
                           onFilter={(id, value) => updateColumnFilter(setColumnFilters, id, value)}
                         />

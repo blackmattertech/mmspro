@@ -7,6 +7,7 @@ import { tallyStatusCounts } from '../../lib/statusCounts'
 import { useLocations } from '../../hooks/useLocations'
 import { useEmployees } from '../../hooks/useEmployees'
 import { uniqueNameOptions } from '../../lib/tableFilters'
+import { plainTextFromRich } from '../../lib/richText'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useProfile } from '../../hooks/useProfile'
 import { WorkOrderToolbarProvider, useWorkOrderToolbar } from '../../hooks/useWorkOrderToolbar'
@@ -224,7 +225,7 @@ function PmScheduledLayoutInner() {
         label: 'Short description',
         type: 'select',
         emptyLabel: 'All descriptions',
-        options: uniqueNameOptions(scheduledRows, (row) => row.short_description || row.summary),
+        options: uniqueNameOptions(scheduledRows, (row) => plainTextFromRich(row.short_description || row.summary)),
       },
       {
         id: 'status',
@@ -276,6 +277,7 @@ function PmScheduledLayoutInner() {
     fieldFilter: { field: '', value: '' },
     locations: activeLocations,
     pmVisibleColumnIds,
+    pmColumnDefs,
     columnFilters,
     setColumnFilter: (columnId, value) => {
       setColumnFilters((prev) => {
@@ -289,7 +291,7 @@ function PmScheduledLayoutInner() {
     setHeaderSort,
     statusFilters,
     reportStatusCounts,
-  }), [view, search, locationFilter, sortBy, advancedRules, activeLocations, pmVisibleColumnIds, columnFilters, headerSort, statusFilters, reportStatusCounts])
+  }), [view, search, locationFilter, sortBy, advancedRules, activeLocations, pmVisibleColumnIds, pmColumnDefs, columnFilters, headerSort, statusFilters, reportStatusCounts])
 
   const exportRows = async () => {
     setExporting(true)

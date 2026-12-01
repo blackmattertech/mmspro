@@ -4,6 +4,7 @@
 import { supabaseAdmin } from '../services/supabase.js'
 import { hasModulePermission, getScopedLocationId } from './orgPermissions.js'
 import { workOrderDueAt } from './reportConstants.js'
+import { plainTextFromRich } from './richText.js'
 
 function canRead(session, ...keys) {
   return keys.some((key) => hasModulePermission(session, key, 'read'))
@@ -206,7 +207,7 @@ async function loadWorkOrders(orgId, employeeId, { from, to, locationId }) {
     return event({
       source: 'work_order',
       rawId: row.id,
-      title: row.short_description || 'Work order',
+      title: plainTextFromRich(row.short_description) || 'Work order',
       date: dateOnly,
       plant: row.location?.name,
       locationId: row.assigned_location_id,
@@ -251,7 +252,7 @@ async function loadWorkRequests(orgId, profileId, { from, to, locationId }) {
     return event({
       source: 'work_request',
       rawId: row.id,
-      title: row.short_description || 'Work request',
+      title: plainTextFromRich(row.short_description) || 'Work request',
       date: row.request_date,
       plant: row.order_to?.name || row.equipment?.name,
       locationId: locId,

@@ -45,6 +45,15 @@ test('buildActivityFilterValues resolves ids to labels and defaults to All', () 
   assert.equal(values.catalogSummary, 'All')
 })
 
+test('buildActivityFilterValues strips HTML tags from catalog filter values', () => {
+  const values = buildActivityFilterValues({
+    catalog_filters: { 'field-1': '<p>Pump <strong>A</strong></p>' },
+  }, {
+    catalog_fields: [{ id: 'field-1', name: 'Notes' }],
+  })
+  assert.equal(values.catalogSummary, 'Notes: Pump A')
+})
+
 test('reportPdfFilename slugifies title and keeps display date range', () => {
   assert.equal(
     reportPdfFilename('Work Orders / Plant', '2026-01-01', '2026-01-31'),
