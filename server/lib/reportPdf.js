@@ -2,7 +2,8 @@ import PDFDocument from 'pdfkit'
 import { UNIFIED_COLUMNS, columnsForReport, formatReportValue } from './reportConstants.js'
 import { formatDisplayDate } from './displayDate.js'
 
-const MARGIN = 32
+// Keep side margins tight so dense multi-column reports (e.g. WR approval) use more page width.
+const MARGIN = 16
 const INK = '#000000'
 const HEADER_FILL = '#D9D9D9'
 
@@ -195,7 +196,22 @@ function columnWeight(col) {
     'equipment',
     'order_from',
     'order_to',
+    'approval_remarks',
+    'rejection_reason',
+    'request_number',
+    'linked_wo_number',
+    'plant',
+    'department',
   ])
+  const narrow = new Set([
+    'priority',
+    'status',
+    'request_type',
+    'is_breakdown',
+    'conversion_status',
+    'execution_status',
+  ])
+  if (narrow.has(col.id)) return 0.75
   return wide.has(col.id) ? 1.7 : 1
 }
 
@@ -206,7 +222,8 @@ function activityColWidths(columns, contentWidth) {
 }
 
 function chunkReportColumns(columns) {
-  const maxWeight = 12
+  // Landscape A4 with 16px margins can carry a denser column set per page group.
+  const maxWeight = 14
   const chunks = []
   let current = []
   let weight = 0

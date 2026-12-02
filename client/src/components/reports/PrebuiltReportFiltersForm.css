@@ -1,0 +1,26 @@
+.prebuilt-filters-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 18px;
+}
+
+.prebuilt-filters-form .prebuilt-generate-modal__field:has(.prebuilt-generate-modal__dates),
+.prebuilt-filters-form .prebuilt-generate-modal__check {
+  grid-column: 1 / -1;
+}
+
+.prebuilt-filters-form--top {
+  margin-top: 4px;
+}
+
+@media (max-width: 1100px) {
+  .prebuilt-filters-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .prebuilt-filters-form {
+    grid-template-columns: 1fr;
+  }
+}
