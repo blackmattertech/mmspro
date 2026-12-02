@@ -7,7 +7,7 @@ import {
   requireAnyModulePermission,
 } from '../../middleware/modulePermission.js'
 import { hasModulePermission } from '../../lib/orgPermissions.js'
-import { getReportCatalog, isInteractiveReportKey } from '../../lib/reportConstants.js'
+import { getReportCatalog, isInteractiveReportKey, isPrebuiltReportKey } from '../../lib/reportConstants.js'
 import { getReportData, getReportFilterOptions } from '../../lib/reportService.js'
 import { REPORT_MODULE_KEYS } from '../../lib/accessModules.js'
 import {
@@ -59,7 +59,7 @@ function requireReportRead(req, res, next) {
     return res.status(404).json({ error: 'Unknown report' })
   }
   req.reportCatalog = catalog
-  if (isInteractiveReportKey(catalog.key)) {
+  if (isInteractiveReportKey(catalog.key) || isPrebuiltReportKey(catalog.key)) {
     return requireAnyModulePermission(REPORT_MODULE_KEYS.map((key) => [key, 'read']))(req, res, next)
   }
   return requireModulePermission(catalog.moduleKey, 'read')(req, res, next)
@@ -83,7 +83,7 @@ function requireCustomReportAction(action) {
       }
       req.customReport = row
       req.reportCatalog = catalog
-      if (isInteractiveReportKey(catalog.key)) {
+      if (isInteractiveReportKey(catalog.key) || isPrebuiltReportKey(catalog.key)) {
         return requireAnyModulePermission(REPORT_MODULE_KEYS.map((key) => [key, 'read']))(req, res, next)
       }
       return requireModulePermission(catalog.moduleKey, 'read')(req, res, next)
@@ -101,16 +101,43 @@ function reportQueryFrom(source = {}) {
     facility_id: source.facility_id || source.location_id,
     search: source.search,
     order_type: source.order_type,
-    order_from: source.order_from,
+    order_from: source.order_from || source.department_id,
     order_to: source.order_to,
     equipment_id: source.equipment_id,
     catalog_filters: source.catalog_filters,
     priority: source.priority,
     status: source.status || source.job_status,
+    execution_status: source.execution_status,
+    request_type: source.request_type,
+    is_breakdown: source.is_breakdown || source.breakdown,
+    conversion_status: source.conversion_status,
+    approved_by: source.approved_by || source.approver,
     job_nature: source.job_nature,
     created_by: source.created_by,
-    reported_by: source.reported_by,
+    reported_by: source.reported_by || source.requester,
     assigned_to: source.assigned_to,
+    date_basis: source.date_basis,
+    area_id: source.area_id,
+    work_center: source.work_center,
+    aging_bucket: source.aging_bucket,
+    completion_classification: source.completion_classification,
+    source_type: source.source_type || source.work_order_source,
+    activity_type_id: source.activity_type_id,
+    schedule_type: source.schedule_type,
+    pm_plan_id: source.pm_plan_id,
+    compliance_status: source.compliance_status,
+    meter_required: source.meter_required || source.reading_required,
+    asset_active: source.asset_active || source.is_active,
+    vendor_id: source.vendor_id,
+    category_id: source.category_id,
+    category: source.category || source.category_name,
+    task_type: source.task_type,
+    overdue_status: source.overdue_status,
+    expiry_period: source.expiry_period,
+    vendor_active: source.vendor_active || source.vendor_status,
+    sla_status: source.sla_status,
+    resolution_status: source.resolution_status,
+    assignee_name: source.assignee_name || source.assigned_name,
   }
 }
 

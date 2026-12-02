@@ -3,11 +3,48 @@ import { plainTextFromRich } from './richText.js'
 
 export const UNIFIED_REPORT_KEY = 'logs'
 export const WORK_REQUEST_REPORT_KEY = 'work-requests'
+export const WR_SUMMARY_REPORT_KEY = 'wr-summary'
+export const WR_APPROVAL_CONVERSION_REPORT_KEY = 'wr-approval-conversion'
+export const WO_SUMMARY_REPORT_KEY = 'wo-summary'
+export const WO_BACKLOG_AGING_REPORT_KEY = 'wo-backlog-aging'
+export const WO_COMPLETION_REPORT_KEY = 'wo-completion'
+export const WO_BREAKDOWN_REPORT_KEY = 'wo-breakdown'
+export const PM_SCHEDULE_DUE_REPORT_KEY = 'pm-schedule-due'
+export const PM_COMPLIANCE_REPORT_KEY = 'pm-compliance'
+export const PM_VS_BREAKDOWN_REPORT_KEY = 'pm-vs-breakdown'
+export const ASSET_REGISTER_REPORT_KEY = 'asset-register'
+export const ASSET_MAINTENANCE_HISTORY_REPORT_KEY = 'asset-maintenance-history'
+export const ASSET_MAINTENANCE_COST_REPORT_KEY = 'asset-maintenance-cost'
+export const TECHNICIAN_WORKLOAD_REPORT_KEY = 'technician-workload'
+export const TASK_SUMMARY_REPORT_KEY = 'task-summary'
+export const WARRANTY_EXPIRY_REPORT_KEY = 'warranty-expiry'
+export const VENDOR_ACTIVITY_REPORT_KEY = 'vendor-activity'
+export const SUPPORT_TICKET_SUMMARY_REPORT_KEY = 'support-ticket-summary'
 export const PM_PLAN_REPORT_KEY = 'pm-plans'
 export const METER_READING_REPORT_KEY = 'meter-readings'
 export const TASK_REPORT_KEY = 'tasks'
 export const WARRANTY_REPORT_KEY = 'warranties'
 export const EQUIPMENT_REPORT_KEY = 'equipment'
+
+export const PREBUILT_REPORT_KEYS = [
+  WR_SUMMARY_REPORT_KEY,
+  WR_APPROVAL_CONVERSION_REPORT_KEY,
+  WO_SUMMARY_REPORT_KEY,
+  WO_BACKLOG_AGING_REPORT_KEY,
+  WO_COMPLETION_REPORT_KEY,
+  WO_BREAKDOWN_REPORT_KEY,
+  PM_SCHEDULE_DUE_REPORT_KEY,
+  PM_COMPLIANCE_REPORT_KEY,
+  PM_VS_BREAKDOWN_REPORT_KEY,
+  ASSET_REGISTER_REPORT_KEY,
+  ASSET_MAINTENANCE_HISTORY_REPORT_KEY,
+  ASSET_MAINTENANCE_COST_REPORT_KEY,
+  TECHNICIAN_WORKLOAD_REPORT_KEY,
+  TASK_SUMMARY_REPORT_KEY,
+  WARRANTY_EXPIRY_REPORT_KEY,
+  VENDOR_ACTIVITY_REPORT_KEY,
+  SUPPORT_TICKET_SUMMARY_REPORT_KEY,
+]
 
 export const INTERACTIVE_REPORT_KEYS = [
   UNIFIED_REPORT_KEY,
@@ -50,6 +87,159 @@ export const REPORT_CATALOG = {
     dayStatus: null,
     about: 'Work requests in the selected period, filtered by order, asset, job, and requester.',
     rowMeaning: 'Each row is one work request.',
+  },
+  'wr-summary': {
+    key: WR_SUMMARY_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Work Request Summary',
+    kind: 'wr_summary',
+    dayStatus: null,
+    about: 'Overview of work requests received in the selected period, with approval and conversion KPIs.',
+    rowMeaning: 'Each row is one work request.',
+  },
+  'wr-approval-conversion': {
+    key: WR_APPROVAL_CONVERSION_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Work Request Approval & Conversion Analysis',
+    kind: 'wr_approval',
+    dayStatus: null,
+    about: 'Approval workflow and work-order conversion analysis for work requests in the selected period.',
+    rowMeaning: 'Each row is one work request.',
+  },
+  'wo-summary': {
+    key: WO_SUMMARY_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Work Order Summary',
+    kind: 'wo_summary',
+    dayStatus: null,
+    about: 'Consolidated overview of work orders created in the selected period.',
+    rowMeaning: 'Each row is one work order.',
+  },
+  'wo-backlog-aging': {
+    key: WO_BACKLOG_AGING_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Work Order Backlog & Aging',
+    kind: 'wo_backlog',
+    dayStatus: null,
+    about: 'Open and overdue work orders with aging buckets for backlog control.',
+    rowMeaning: 'Each row is one open work order.',
+  },
+  'wo-completion': {
+    key: WO_COMPLETION_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Work Order Completion Analysis',
+    kind: 'wo_completion',
+    dayStatus: null,
+    about: 'On-time and late completion analysis for work orders in the selected period.',
+    rowMeaning: 'Each row is one work order.',
+  },
+  'wo-breakdown': {
+    key: WO_BREAKDOWN_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Breakdown & Downtime Report',
+    kind: 'wo_breakdown',
+    dayStatus: null,
+    about: 'Operational breakdown incidents and recorded downtime hours (not Reliability MTBF/MTTR).',
+    rowMeaning: 'Each row is one breakdown work order.',
+  },
+  'pm-schedule-due': {
+    key: PM_SCHEDULE_DUE_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'PM Schedule & Due Report',
+    kind: 'pm_schedule',
+    dayStatus: null,
+    about: 'Upcoming, due and overdue preventive maintenance plans for the selected period.',
+    rowMeaning: 'Each row is one PM plan.',
+  },
+  'pm-compliance': {
+    key: PM_COMPLIANCE_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'PM Compliance Report',
+    kind: 'pm_compliance',
+    dayStatus: null,
+    about: 'On-time vs late completion of scheduled PM occurrences (verifiable generated SCWO data).',
+    rowMeaning: 'Each row is one PM occurrence / scheduled work order.',
+  },
+  'pm-vs-breakdown': {
+    key: PM_VS_BREAKDOWN_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'PM vs Breakdown Analysis',
+    kind: 'pm_vs_breakdown',
+    dayStatus: null,
+    about: 'Comparison of preventive maintenance SCWO activity versus explicit breakdown work orders.',
+    rowMeaning: 'Each row is one PM or breakdown work order.',
+  },
+  'asset-register': {
+    key: ASSET_REGISTER_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Asset Register',
+    kind: 'asset_register',
+    dayStatus: null,
+    about: 'Complete register of assets with hierarchy and organization-defined dynamic attributes.',
+    rowMeaning: 'Each row is one asset.',
+  },
+  'asset-maintenance-history': {
+    key: ASSET_MAINTENANCE_HISTORY_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Asset Maintenance History',
+    kind: 'asset_history',
+    dayStatus: null,
+    about: 'Maintenance work order history for selected assets (not Reliability MTBF/MTTR).',
+    rowMeaning: 'Each row is one work order linked to an asset.',
+  },
+  'asset-maintenance-cost': {
+    key: ASSET_MAINTENANCE_COST_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Asset Maintenance Cost',
+    kind: 'asset_cost',
+    dayStatus: null,
+    about: 'Recorded operational vendor expenses by asset (not full lifecycle or labor cost).',
+    rowMeaning: 'Each row is one work order with a recorded expense.',
+  },
+  'technician-workload': {
+    key: TECHNICIAN_WORKLOAD_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Technician Workload & Assignment',
+    kind: 'technician_workload',
+    dayStatus: null,
+    about: 'Work order assignments and workload distribution by technician for the selected period.',
+    rowMeaning: 'Each row is one technician with assignment counts for the period.',
+  },
+  'task-summary': {
+    key: TASK_SUMMARY_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Task Summary & Status',
+    kind: 'task_summary',
+    dayStatus: null,
+    about: 'Overview of tasks created in the selected period with status, priority, ownership and overdue position.',
+    rowMeaning: 'Each row is one task (recurrence templates excluded).',
+  },
+  'warranty-expiry': {
+    key: WARRANTY_EXPIRY_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Warranty Expiry & Coverage Report',
+    kind: 'warranty_expiry',
+    dayStatus: null,
+    about: 'Warranty coverage and upcoming expirations based on coverage end dates.',
+    rowMeaning: 'Each row is one warranty record (item details rolled up).',
+  },
+  'vendor-activity': {
+    key: VENDOR_ACTIVITY_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Vendor Activity Report',
+    kind: 'vendor_activity',
+    dayStatus: null,
+    about: 'Vendor involvement in maintenance work orders and recorded vendor expenses for the selected period.',
+    rowMeaning: 'Each row is one vendor with rolled-up work order activity.',
+  },
+  'support-ticket-summary': {
+    key: SUPPORT_TICKET_SUMMARY_REPORT_KEY,
+    moduleKey: 'reports',
+    title: 'Support Ticket Summary & SLA Report',
+    kind: 'support_ticket_summary',
+    dayStatus: null,
+    about: 'Support ticket overview with response and resolution SLA performance for the selected period.',
+    rowMeaning: 'Each row is one support ticket.',
   },
   'pm-plans': {
     key: PM_PLAN_REPORT_KEY,
@@ -297,6 +487,290 @@ export const WORK_REQUEST_COLUMNS = [
   { id: 'is_breakdown', label: 'Breakdown' },
 ]
 
+export const WR_SUMMARY_COLUMNS = [
+  { id: 'request_number', label: 'Request Number' },
+  { id: 'request_date', label: 'Request Date' },
+  { id: 'request_type', label: 'Request Type' },
+  { id: 'requester', label: 'Requester' },
+  { id: 'order_from', label: 'From Department' },
+  { id: 'order_to', label: 'To Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'equipment', label: 'Equipment / Asset' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'Request Status' },
+  { id: 'execution_status', label: 'Execution Status' },
+  { id: 'is_breakdown', label: 'Breakdown Indicator' },
+  { id: 'linked_wo_number', label: 'Linked Work Order Number' },
+  { id: 'approved_by', label: 'Approved By' },
+  { id: 'approved_at', label: 'Approval Date' },
+]
+
+export const WR_APPROVAL_COLUMNS = [
+  { id: 'request_number', label: 'Request Number' },
+  { id: 'request_date', label: 'Request Date' },
+  { id: 'requester', label: 'Requester' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'Current Status' },
+  { id: 'submitted_at', label: 'Submitted Date' },
+  { id: 'approved_at', label: 'Approval Date' },
+  { id: 'decision_by', label: 'Approved / Rejected By' },
+  { id: 'approval_remarks', label: 'Approval Remarks' },
+  { id: 'rejection_reason', label: 'Rejection Reason' },
+  { id: 'linked_wo_number', label: 'Linked Work Order Number' },
+  { id: 'conversion_status', label: 'Conversion Status' },
+]
+
+export const WO_SUMMARY_COLUMNS = [
+  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'created_at', label: 'Work Order Date' },
+  { id: 'source', label: 'Work Order Source' },
+  { id: 'equipment', label: 'Asset / Equipment' },
+  { id: 'short_description', label: 'Short Description' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'assignees', label: 'Assigned Technician(s)' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'Status' },
+  { id: 'planned_start_at', label: 'Planned Start Date' },
+  { id: 'planned_end_at', label: 'Planned End Date' },
+  { id: 'work_start_at', label: 'Actual Start Date' },
+  { id: 'work_end_at', label: 'Actual End Date' },
+  { id: 'completion_date', label: 'Completion Date' },
+  { id: 'is_breakdown', label: 'Breakdown Indicator' },
+]
+
+export const WO_BACKLOG_COLUMNS = [
+  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'created_at', label: 'Created Date' },
+  { id: 'equipment', label: 'Asset' },
+  { id: 'short_description', label: 'Short Description' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'assignees', label: 'Assigned Technician(s)' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'Current Status' },
+  { id: 'due_at', label: 'Due Date' },
+  { id: 'days_outstanding', label: 'Days Outstanding' },
+  { id: 'aging_bucket', label: 'Aging Bucket' },
+  { id: 'source', label: 'Work Order Source' },
+]
+
+export const WO_COMPLETION_COLUMNS = [
+  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'equipment', label: 'Asset' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'assignees', label: 'Assigned Technician(s)' },
+  { id: 'created_at', label: 'Created Date' },
+  { id: 'planned_start_at', label: 'Planned Start' },
+  { id: 'planned_end_at', label: 'Planned End' },
+  { id: 'work_start_at', label: 'Actual Start' },
+  { id: 'work_end_at', label: 'Actual End' },
+  { id: 'due_at', label: 'Due Date' },
+  { id: 'completion_date', label: 'Completion Date' },
+  { id: 'planned_duration_hours', label: 'Planned Duration' },
+  { id: 'actual_duration', label: 'Recorded Actual Duration' },
+  { id: 'completion_classification', label: 'Completion Classification' },
+]
+
+export const WO_BREAKDOWN_COLUMNS = [
+  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'breakdown_date', label: 'Breakdown Date' },
+  { id: 'equipment', label: 'Equipment / Asset' },
+  { id: 'asset_code', label: 'Asset Code' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'short_description', label: 'Short Description' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'breakdown_start_at', label: 'Breakdown Start' },
+  { id: 'breakdown_end_at', label: 'Breakdown End' },
+  { id: 'breakdown_hours', label: 'Breakdown Hours' },
+  { id: 'root_cause', label: 'Root Cause' },
+  { id: 'action_taken', label: 'Action Taken' },
+  { id: 'status', label: 'Current Status' },
+  { id: 'assignees', label: 'Assigned Technician(s)' },
+]
+
+export const PM_SCHEDULE_DUE_COLUMNS = [
+  { id: 'plan_number', label: 'PM Plan Number' },
+  { id: 'name', label: 'PM Plan Name' },
+  { id: 'activity_type', label: 'Activity Type' },
+  { id: 'equipment', label: 'Equipment / Asset' },
+  { id: 'asset_code', label: 'Asset Code' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'area', label: 'Area' },
+  { id: 'work_center', label: 'Work Center' },
+  { id: 'schedule_type', label: 'Schedule Type' },
+  { id: 'frequency', label: 'Frequency / Interval' },
+  { id: 'next_due_at', label: 'Next Due Date' },
+  { id: 'next_due_meter', label: 'Next Due Meter Reading' },
+  { id: 'last_reading', label: 'Last Reading' },
+  { id: 'last_generated_wo', label: 'Last Generated Work Order' },
+  { id: 'assignees', label: 'Assigned Technicians' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'PM Plan Status' },
+]
+
+export const PM_COMPLIANCE_COLUMNS = [
+  { id: 'plan_number', label: 'PM Plan Number' },
+  { id: 'name', label: 'PM Plan Name' },
+  { id: 'activity_type', label: 'Activity Type' },
+  { id: 'equipment', label: 'Equipment' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'scheduled_due', label: 'Scheduled Due Date' },
+  { id: 'wo_number', label: 'Generated Work Order Number' },
+  { id: 'wo_status', label: 'Work Order Status' },
+  { id: 'completion_date', label: 'Work Order Completion Date' },
+  { id: 'compliance_status', label: 'Compliance Status' },
+  { id: 'assignees', label: 'Assigned Technician(s)' },
+]
+
+export const PM_VS_BREAKDOWN_COLUMNS = [
+  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'created_at', label: 'Work Order Date' },
+  { id: 'source', label: 'Work Order Source' },
+  { id: 'plan_number', label: 'PM Plan Number' },
+  { id: 'activity_type', label: 'PM Activity Type' },
+  { id: 'equipment', label: 'Equipment' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'Status' },
+  { id: 'is_breakdown', label: 'Breakdown Indicator' },
+  { id: 'breakdown_hours', label: 'Breakdown Hours' },
+  { id: 'completion_date', label: 'Completion Date' },
+]
+
+export const ASSET_REGISTER_COLUMNS = [
+  { id: 'name', label: 'Asset Name' },
+  { id: 'code', label: 'Asset Code' },
+  { id: 'qr_code', label: 'QR Code / Asset Identifier' },
+  { id: 'plant', label: 'Location / Plant' },
+  { id: 'department', label: 'Department' },
+  { id: 'area', label: 'Area' },
+  { id: 'is_active', label: 'Active Status' },
+  { id: 'reading_required', label: 'Meter Reading Required' },
+  { id: 'last_meter_reading', label: 'Last Meter Reading' },
+  { id: 'last_meter_reading_at', label: 'Last Reading Date' },
+  { id: 'created_at', label: 'Created Date' },
+]
+
+export const ASSET_HISTORY_COLUMNS = [
+  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'created_at', label: 'Work Order Date' },
+  { id: 'asset_name', label: 'Asset Name' },
+  { id: 'asset_code', label: 'Asset Code' },
+  { id: 'source', label: 'Work Order Source' },
+  { id: 'plan_number', label: 'PM Plan Number' },
+  { id: 'short_description', label: 'Short Description' },
+  { id: 'department', label: 'Department' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'Status' },
+  { id: 'assignees', label: 'Assigned Technician(s)' },
+  { id: 'work_start_at', label: 'Work Start Date' },
+  { id: 'work_end_at', label: 'Work End Date' },
+  { id: 'completion_date', label: 'Completion Date' },
+  { id: 'is_breakdown', label: 'Breakdown Indicator' },
+  { id: 'breakdown_hours', label: 'Breakdown Hours' },
+  { id: 'root_cause', label: 'Root Cause' },
+  { id: 'action_taken', label: 'Action Taken' },
+]
+
+export const ASSET_COST_COLUMNS = [
+  { id: 'asset_name', label: 'Asset Name' },
+  { id: 'asset_code', label: 'Asset Code' },
+  { id: 'department', label: 'Department' },
+  { id: 'plant', label: 'Location' },
+  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'created_at', label: 'Work Order Date' },
+  { id: 'source', label: 'Work Order Source' },
+  { id: 'vendor_name', label: 'Vendor Name' },
+  { id: 'recorded_expense', label: 'Recorded Expense' },
+  { id: 'currency', label: 'Currency' },
+  { id: 'status', label: 'Work Order Status' },
+]
+
+export const TECHNICIAN_WORKLOAD_COLUMNS = [
+  { id: 'emp_id', label: 'Employee ID' },
+  { id: 'technician_name', label: 'Technician Name' },
+  { id: 'department', label: 'Department' },
+  { id: 'location', label: 'Location' },
+  { id: 'total_assigned', label: 'Total Assigned Work Orders' },
+  { id: 'open_assignments', label: 'Open Assignments' },
+  { id: 'in_progress_assignments', label: 'In Progress Assignments' },
+  { id: 'completed_assignments', label: 'Completed Assignments' },
+  { id: 'overdue_assignments', label: 'Overdue Assignments' },
+  { id: 'latest_assignment_at', label: 'Most Recent Assignment Date' },
+]
+
+export const TASK_SUMMARY_COLUMNS = [
+  { id: 'task_number', label: 'Task Number' },
+  { id: 'title', label: 'Task Title' },
+  { id: 'category', label: 'Category' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'Status' },
+  { id: 'assignees', label: 'Assigned To' },
+  { id: 'department', label: 'Department' },
+  { id: 'location', label: 'Location' },
+  { id: 'task_type', label: 'Task Type' },
+  { id: 'start_date', label: 'Start Date' },
+  { id: 'due_date', label: 'Due Date' },
+  { id: 'completed_at', label: 'Completed Date' },
+  { id: 'vendor', label: 'Vendor' },
+]
+
+export const WARRANTY_EXPIRY_COLUMNS = [
+  { id: 'serial_number', label: 'Warranty Reference' },
+  { id: 'title', label: 'Warranty Name / Title' },
+  { id: 'equipment', label: 'Equipment / Asset Name' },
+  { id: 'asset_code', label: 'Asset Code' },
+  { id: 'vendor', label: 'Warranty Provider / Vendor' },
+  { id: 'warranty_start', label: 'Coverage Start Date' },
+  { id: 'warranty_end', label: 'Coverage End Date' },
+  { id: 'remaining_days', label: 'Remaining Days' },
+  { id: 'status', label: 'Warranty Status' },
+  { id: 'coverage_items', label: 'Warranty Item / Coverage Description' },
+  { id: 'documents', label: 'Associated Documents' },
+]
+
+export const VENDOR_ACTIVITY_COLUMNS = [
+  { id: 'vendor_name', label: 'Vendor Name' },
+  { id: 'vendor_code', label: 'Vendor Code / Reference' },
+  { id: 'contact_person', label: 'Contact Person' },
+  { id: 'phone', label: 'Phone' },
+  { id: 'email', label: 'Email' },
+  { id: 'vendor_status', label: 'Vendor Status' },
+  { id: 'total_work_orders', label: 'Total Work Orders' },
+  { id: 'open_work_orders', label: 'Open Work Orders' },
+  { id: 'completed_work_orders', label: 'Completed Work Orders' },
+  { id: 'recorded_expenses', label: 'Recorded Expenses' },
+  { id: 'currency', label: 'Currency' },
+  { id: 'last_work_order_date', label: 'Last Work Order Date' },
+]
+
+export const SUPPORT_TICKET_SUMMARY_COLUMNS = [
+  { id: 'ticket_number', label: 'Ticket Number' },
+  { id: 'subject', label: 'Ticket Subject' },
+  { id: 'category', label: 'Category' },
+  { id: 'priority', label: 'Priority' },
+  { id: 'status', label: 'Status' },
+  { id: 'requester', label: 'Requester' },
+  { id: 'assignee', label: 'Assigned Support Agent' },
+  { id: 'created_at', label: 'Created Date' },
+  { id: 'first_response_at', label: 'First Response Date' },
+  { id: 'resolved_at', label: 'Resolution Date' },
+  { id: 'closed_at', label: 'Closed Date' },
+  { id: 'response_sla', label: 'Response SLA' },
+  { id: 'resolution_sla', label: 'Resolution SLA' },
+  { id: 'sla_status', label: 'SLA Status' },
+  { id: 'resolution_time', label: 'Resolution Time' },
+]
+
 export const PM_PLAN_COLUMNS = [
   { id: 'plan_number', label: 'PM plan #' },
   { id: 'name', label: 'Plan name' },
@@ -414,12 +888,33 @@ export function columnsForReport(kind) {
   if (kind === 'unified') return UNIFIED_COLUMNS
   if (kind === 'scheduled') return SCHEDULED_WO_COLUMNS
   if (kind === 'work_request') return WORK_REQUEST_COLUMNS
+  if (kind === 'wr_summary') return WR_SUMMARY_COLUMNS
+  if (kind === 'wr_approval') return WR_APPROVAL_COLUMNS
+  if (kind === 'wo_summary') return WO_SUMMARY_COLUMNS
+  if (kind === 'wo_backlog') return WO_BACKLOG_COLUMNS
+  if (kind === 'wo_completion') return WO_COMPLETION_COLUMNS
+  if (kind === 'wo_breakdown') return WO_BREAKDOWN_COLUMNS
+  if (kind === 'pm_schedule') return PM_SCHEDULE_DUE_COLUMNS
+  if (kind === 'pm_compliance') return PM_COMPLIANCE_COLUMNS
+  if (kind === 'pm_vs_breakdown') return PM_VS_BREAKDOWN_COLUMNS
+  if (kind === 'asset_register') return ASSET_REGISTER_COLUMNS
+  if (kind === 'asset_history') return ASSET_HISTORY_COLUMNS
+  if (kind === 'asset_cost') return ASSET_COST_COLUMNS
+  if (kind === 'technician_workload') return TECHNICIAN_WORKLOAD_COLUMNS
+  if (kind === 'task_summary') return TASK_SUMMARY_COLUMNS
+  if (kind === 'warranty_expiry') return WARRANTY_EXPIRY_COLUMNS
+  if (kind === 'vendor_activity') return VENDOR_ACTIVITY_COLUMNS
+  if (kind === 'support_ticket_summary') return SUPPORT_TICKET_SUMMARY_COLUMNS
   if (kind === 'pm_plan') return PM_PLAN_COLUMNS
   if (kind === 'meter_reading') return METER_READING_COLUMNS
   if (kind === 'task') return TASK_COLUMNS
   if (kind === 'warranty') return WARRANTY_COLUMNS
   if (kind === 'equipment') return EQUIPMENT_COLUMNS
   return LOG_COLUMNS
+}
+
+export function isPrebuiltReportKey(key) {
+  return PREBUILT_REPORT_KEYS.includes(key)
 }
 
 export function isInteractiveReportKey(key) {

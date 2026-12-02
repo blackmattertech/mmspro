@@ -148,6 +148,8 @@
 --   139-warranty-reminder-custom.sql             → 139-warranty-reminder-custom — Custom warranty reminder cadence
 --   141-warranty-rules.sql                    → 141-warranty-rules — Product serial, responsible person, merged Out of warranty
 --   142-wo-tab-counts-and-order-to-flow.sql   → 142-wo-tab-counts-and-order-to-flow — Order To / Org Admin visibility, active Unassigned scope, and SQL status-count RPCs
+--   143-prebuilt-wr-report-keys.sql           → 143-prebuilt-wr-report-keys — Prebuilt Work Request report keys
+--   144-prebuilt-wo-report-keys.sql           → 144-prebuilt-wo-report-keys — Prebuilt Work Order report keys
 
 --
 -- OTHER:

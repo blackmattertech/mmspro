@@ -34,6 +34,7 @@ const Approvals = lazyPage(() => import('./pages/app/Approvals'))
 const ReportPage = lazyPage(() => import('./pages/app/reports/ReportPage'))
 const ReportSchedulesPage = lazyPage(() => import('./pages/app/reports/ReportSchedulesPage'))
 const ReportReadyPage = lazyPage(() => import('./pages/app/reports/ReportReadyPage'))
+const PrebuiltReportPreview = lazyPage(() => import('./pages/app/reports/PrebuiltReportPreview'))
 const TasksRouteLayout = lazyPage(() => import('./components/tasks/TasksRouteLayout'))
 const TasksManager = lazyPage(() => import('./pages/app/TasksManager'))
 const TaskDetailPage = lazyPage(() => import('./pages/app/TaskDetailPage'))
@@ -305,6 +306,10 @@ export default function App() {
               <Route
                 path="reports/ready"
                 element={withModule(REPORT_MODULE_KEYS, <ReportReadyPage />)}
+              />
+              <Route
+                path="reports/ready/:reportKey"
+                element={withModule(REPORT_MODULE_KEYS, <PrebuiltReportPreview />)}
               />
               <Route
                 path="reports"
