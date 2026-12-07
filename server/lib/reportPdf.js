@@ -266,7 +266,9 @@ function resolveExportColumns(kind, selected = [], extraDefs = []) {
 }
 
 function drawActivityTableHeader(doc, columns, x, y, widths) {
-  const h = 22
+  // Tall enough for two wrapped lines so labels like "WO # / Date / Source"
+  // stay distinct instead of all clipping to a shared first word.
+  const h = 28
   let cursor = x
   columns.forEach((col, index) => {
     strokeRect(doc, cursor, y, widths[index], h, HEADER_FILL)

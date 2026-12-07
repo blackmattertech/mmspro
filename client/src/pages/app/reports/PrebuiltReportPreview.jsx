@@ -311,49 +311,51 @@ export default function PrebuiltReportPreview() {
                 />
               </section>
 
-              <section className="company-panel prebuilt-gen__output-panel">
-                <div className="prebuilt-gen__output-main">
-                  <div className="prebuilt-gen__report-card">
-                    <span className="prebuilt-gen__report-icon" aria-hidden>
-                      <NavIcon name={reportMeta?.categoryId === 'support-tickets' ? 'headset' : 'document'} />
-                    </span>
-                    <div>
-                      <h2>{title}</h2>
-                      <p>{reportMeta?.description || 'Configure filters and generate this report.'}</p>
+              <aside className="prebuilt-gen__side">
+                <section className="company-panel prebuilt-gen__output-panel">
+                  <div className="prebuilt-gen__output-main">
+                    <div className="prebuilt-gen__report-card">
+                      <span className="prebuilt-gen__report-icon" aria-hidden>
+                        <NavIcon name={reportMeta?.categoryId === 'support-tickets' ? 'headset' : 'document'} />
+                      </span>
+                      <div>
+                        <h2>{title}</h2>
+                        <p>{reportMeta?.description || 'Configure filters and generate this report.'}</p>
+                      </div>
+                    </div>
+
+                    <label className="prebuilt-generate-modal__check prebuilt-gen__summary-check">
+                      <input
+                        type="checkbox"
+                        checked={draftFilters.include_summary !== false}
+                        onChange={(e) => setDraftFilters((prev) => ({
+                          ...prev,
+                          include_summary: e.target.checked,
+                        }))}
+                      />
+                      <span>Include Summary (KPIs & Charts)</span>
+                    </label>
+
+                    <div className="prebuilt-gen__output-list">
+                      <strong>Report will show:</strong>
+                      <ul>
+                        {outputItems.map((item) => (
+                          <li key={item.key}>{item.label}</li>
+                        ))}
+                      </ul>
                     </div>
                   </div>
+                </section>
 
-                  <label className="prebuilt-generate-modal__check prebuilt-gen__summary-check">
-                    <input
-                      type="checkbox"
-                      checked={draftFilters.include_summary !== false}
-                      onChange={(e) => setDraftFilters((prev) => ({
-                        ...prev,
-                        include_summary: e.target.checked,
-                      }))}
-                    />
-                    <span>Include Summary (KPIs & Charts)</span>
-                  </label>
-
-                  <div className="prebuilt-gen__output-list">
-                    <strong>Report will show:</strong>
-                    <ul>
-                      {outputItems.map((item) => (
-                        <li key={item.key}>{item.label}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </section>
-
-              <footer className="prebuilt-gen__footer">
-                <button type="button" className="company-btn company-btn--secondary" onClick={onCancelConfigure}>
-                  Cancel
-                </button>
-                <button type="button" className="company-btn company-btn--primary" onClick={onGenerateReport}>
-                  Generate Report →
-                </button>
-              </footer>
+                <footer className="prebuilt-gen__footer">
+                  <button type="button" className="company-btn company-btn--secondary" onClick={onCancelConfigure}>
+                    Cancel
+                  </button>
+                  <button type="button" className="company-btn company-btn--primary" onClick={onGenerateReport}>
+                    Generate Report →
+                  </button>
+                </footer>
+              </aside>
             </>
           )}
         </div>

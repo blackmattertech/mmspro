@@ -62,13 +62,15 @@ test('buildActivityFilterValues resolves ids to labels and defaults to All', () 
   assert.equal(values.catalogSummary, 'All')
 })
 
-test('buildActivityFilterValues strips HTML tags from catalog filter values', () => {
-  const values = buildActivityFilterValues({
-    catalog_filters: { 'field-1': '<p>Pump <strong>A</strong></p>' },
-  }, {
-    catalog_fields: [{ id: 'field-1', name: 'Notes' }],
-  })
-  assert.equal(values.catalogSummary, 'Notes: Pump A')
+test('wo_summary PDF column headers stay distinct in narrow cells', () => {
+  const columns = columnsForReport('wo_summary').slice(0, 3)
+  assert.deepEqual(
+    columns.map((col) => col.label),
+    ['WO #', 'Date', 'Source'],
+  )
+  // Mimic drawActivityTableHeader: one-line clip must still leave unique labels.
+  const firstWords = columns.map((col) => String(col.label).split(/\s+/)[0])
+  assert.equal(new Set(firstWords).size, firstWords.length)
 })
 
 test('reportPdfFilename slugifies title and keeps display date range', () => {

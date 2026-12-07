@@ -139,6 +139,7 @@ import {
 import { resolveVendorCurrency } from '../shared/currencies.js'
 import { getStatusFilterModule } from './statusPhaseMapService.js'
 import { formatCalendarDate, formatDisplayDateTime } from './displayDate.js'
+import { plainTextFromRich } from './richText.js'
 
 const LOG_SELECT = 'id, org_id, work_order_id, log_date, started_at, ended_at, day_status, work_done, remarks, labour_count, materials, field_snapshot, updated_at'
 const WO_SELECT = [

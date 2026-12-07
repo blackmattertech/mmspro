@@ -4,13 +4,22 @@
   gap: 16px;
 }
 
+.prebuilt-gen.company-page {
+  overflow: visible;
+}
+
 .prebuilt-gen__top {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin-bottom: 8px;
+  margin-bottom: 0;
+  /* Right padding comes from AppShell --app-notif-gutter so the bell
+     does not cover the Configure / View Report stepper. */
+  padding: 20px 28px 8px;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .prebuilt-gen__top-copy {
@@ -22,6 +31,8 @@
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  min-width: 0;
+  flex-shrink: 1;
 }
 
 .prebuilt-gen__step {
@@ -66,14 +77,28 @@
 }
 
 .prebuilt-gen__configure {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.prebuilt-gen__configure > .wo-alert,
+.prebuilt-gen__configure > .company-loading {
+  grid-column: 1 / -1;
+}
+
+.prebuilt-gen__side {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
+  position: sticky;
+  top: 16px;
 }
 
 .prebuilt-gen__filters-panel,
 .prebuilt-gen__output-panel {
-  padding: 18px 20px;
+  padding: 16px 18px;
 }
 
 .prebuilt-gen__section-head {
@@ -147,7 +172,11 @@
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  padding: 4px 0 8px;
+  padding: 12px 14px;
+  background: #fff;
+  border: 1px solid var(--color-light-gray-1);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
 }
 
 .prebuilt-gen__applied {
@@ -179,9 +208,20 @@
   text-decoration: underline;
 }
 
+@media (max-width: 1100px) {
+  .prebuilt-gen__configure {
+    grid-template-columns: 1fr;
+  }
+
+  .prebuilt-gen__side {
+    position: static;
+  }
+}
+
 @media (max-width: 720px) {
   .prebuilt-gen__top {
     flex-direction: column;
+    padding: 16px 16px 4px;
   }
 
   .prebuilt-gen__footer {
