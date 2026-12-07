@@ -522,9 +522,9 @@ export const WR_APPROVAL_COLUMNS = [
 ]
 
 export const WO_SUMMARY_COLUMNS = [
-  { id: 'wo_number', label: 'Work Order Number' },
-  { id: 'created_at', label: 'Work Order Date' },
-  { id: 'source', label: 'Work Order Source' },
+  { id: 'wo_number', label: 'WO #' },
+  { id: 'created_at', label: 'Date' },
+  { id: 'source', label: 'Source' },
   { id: 'equipment', label: 'Asset / Equipment' },
   { id: 'short_description', label: 'Short Description' },
   { id: 'department', label: 'Department' },
@@ -541,7 +541,7 @@ export const WO_SUMMARY_COLUMNS = [
 ]
 
 export const WO_BACKLOG_COLUMNS = [
-  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'wo_number', label: 'WO #' },
   { id: 'created_at', label: 'Created Date' },
   { id: 'equipment', label: 'Asset' },
   { id: 'short_description', label: 'Short Description' },
@@ -553,11 +553,11 @@ export const WO_BACKLOG_COLUMNS = [
   { id: 'due_at', label: 'Due Date' },
   { id: 'days_outstanding', label: 'Days Outstanding' },
   { id: 'aging_bucket', label: 'Aging Bucket' },
-  { id: 'source', label: 'Work Order Source' },
+  { id: 'source', label: 'Source' },
 ]
 
 export const WO_COMPLETION_COLUMNS = [
-  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'wo_number', label: 'WO #' },
   { id: 'equipment', label: 'Asset' },
   { id: 'department', label: 'Department' },
   { id: 'plant', label: 'Location' },
@@ -576,7 +576,7 @@ export const WO_COMPLETION_COLUMNS = [
 ]
 
 export const WO_BREAKDOWN_COLUMNS = [
-  { id: 'wo_number', label: 'Work Order Number' },
+  { id: 'wo_number', label: 'WO #' },
   { id: 'breakdown_date', label: 'Breakdown Date' },
   { id: 'equipment', label: 'Equipment / Asset' },
   { id: 'asset_code', label: 'Asset Code' },
@@ -630,9 +630,9 @@ export const PM_COMPLIANCE_COLUMNS = [
 ]
 
 export const PM_VS_BREAKDOWN_COLUMNS = [
-  { id: 'wo_number', label: 'Work Order Number' },
-  { id: 'created_at', label: 'Work Order Date' },
-  { id: 'source', label: 'Work Order Source' },
+  { id: 'wo_number', label: 'WO #' },
+  { id: 'created_at', label: 'Date' },
+  { id: 'source', label: 'Source' },
   { id: 'plan_number', label: 'PM Plan Number' },
   { id: 'activity_type', label: 'PM Activity Type' },
   { id: 'equipment', label: 'Equipment' },
@@ -660,11 +660,11 @@ export const ASSET_REGISTER_COLUMNS = [
 ]
 
 export const ASSET_HISTORY_COLUMNS = [
-  { id: 'wo_number', label: 'Work Order Number' },
-  { id: 'created_at', label: 'Work Order Date' },
+  { id: 'wo_number', label: 'WO #' },
+  { id: 'created_at', label: 'Date' },
   { id: 'asset_name', label: 'Asset Name' },
   { id: 'asset_code', label: 'Asset Code' },
-  { id: 'source', label: 'Work Order Source' },
+  { id: 'source', label: 'Source' },
   { id: 'plan_number', label: 'PM Plan Number' },
   { id: 'short_description', label: 'Short Description' },
   { id: 'department', label: 'Department' },
@@ -685,9 +685,9 @@ export const ASSET_COST_COLUMNS = [
   { id: 'asset_code', label: 'Asset Code' },
   { id: 'department', label: 'Department' },
   { id: 'plant', label: 'Location' },
-  { id: 'wo_number', label: 'Work Order Number' },
-  { id: 'created_at', label: 'Work Order Date' },
-  { id: 'source', label: 'Work Order Source' },
+  { id: 'wo_number', label: 'WO #' },
+  { id: 'created_at', label: 'Date' },
+  { id: 'source', label: 'Source' },
   { id: 'vendor_name', label: 'Vendor Name' },
   { id: 'recorded_expense', label: 'Recorded Expense' },
   { id: 'currency', label: 'Currency' },

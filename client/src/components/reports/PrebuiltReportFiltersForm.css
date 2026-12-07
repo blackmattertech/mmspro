@@ -1,7 +1,11 @@
 .prebuilt-filters-form {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px 18px;
+  gap: 12px 16px;
+}
+
+.prebuilt-filters-form .prebuilt-generate-modal__field {
+  gap: 4px;
 }
 
 .prebuilt-filters-form .prebuilt-generate-modal__field:has(.prebuilt-generate-modal__dates),
