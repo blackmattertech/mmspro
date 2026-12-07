@@ -1,4 +1,5 @@
 import { loadOrgCatalogFields } from './orgFormLayouts.js'
+import { plainTextFromRich } from './richText.js'
 
 const LABEL_ALIASES = {
   workcenters: 'workcenter',
@@ -20,25 +21,25 @@ function storedText(value) {
   if (value == null || value === '') return ''
   if (Array.isArray(value)) return value.map((item) => storedText(item)).filter(Boolean).join(', ')
   if (typeof value === 'object') {
-    if (value.value_text) return String(value.value_text).trim()
-    if (value.label) return String(value.label).trim()
-    if (value.name) return String(value.name).trim()
+    if (value.value_text) return plainTextFromRich(value.value_text)
+    if (value.label) return plainTextFromRich(value.label)
+    if (value.name) return plainTextFromRich(value.name)
     if (value.value != null) return storedText(value.value)
     return ''
   }
-  return String(value).trim()
+  return plainTextFromRich(value)
 }
 
 function hierarchyValue(row, name, fieldId) {
   const items = Array.isArray(row?.asset_hierarchy) ? row.asset_hierarchy : []
   if (fieldId) {
-    const byId = items.find((item) => item.field_id === fieldId && String(item.value || '').trim())
-    if (byId) return String(byId.value).trim()
+    const byId = items.find((item) => item.field_id === fieldId && plainTextFromRich(item.value))
+    if (byId) return plainTextFromRich(byId.value)
   }
   const key = canonicalLabel(name)
   if (!key) return ''
-  const byName = items.find((item) => canonicalLabel(item.field_name) === key && String(item.value || '').trim())
-  return byName ? String(byName.value).trim() : ''
+  const byName = items.find((item) => canonicalLabel(item.field_name) === key && plainTextFromRich(item.value))
+  return byName ? plainTextFromRich(byName.value) : ''
 }
 
 export function catalogCellValue(row, field) {

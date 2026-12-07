@@ -11,6 +11,12 @@ import { formatDisplayDate, formatDisplayDateTime } from './displayDate.js'
 import { plainTextFromRich } from './richText.js'
 import { getChecklistTemplate } from './checklistService.js'
 import { formatCurrencyAmount, resolveVendorCurrency } from '../shared/currencies.js'
+import {
+  CHECKLIST_EXTRA_COLUMNS,
+  checklistExtraKey,
+  checklistExtraValue,
+  isChecklistExtraKey,
+} from '../shared/checklistColumns.js'
 
 const COMPLETED_STATUSES = new Set(['completed', 'verified', 'closed'])
 
@@ -106,12 +112,12 @@ function displayText(value, { empty = '—' } = {}) {
   }
   if (typeof value === 'object') {
     if (Array.isArray(value.files)) return attachmentNames(value.files) || empty
-    if (value.label != null && String(value.label).trim()) return String(value.label)
-    if (value.name != null && String(value.name).trim()) return String(value.name)
+    if (value.label != null && plainTextFromRich(value.label)) return plainTextFromRich(value.label)
+    if (value.name != null && plainTextFromRich(value.name)) return plainTextFromRich(value.name)
     if (value.full_name != null) return personName(value)
     if (Array.isArray(value.values)) return displayText(value.values, { empty })
     try {
-      return JSON.stringify(value)
+      return plainTextFromRich(JSON.stringify(value)) || empty
     } catch {
       return empty
     }
@@ -245,9 +251,13 @@ function layoutFieldLines(fields) {
 }
 
 const CHECKLIST_COLUMNS = [
-  { key: 'no', label: '#', width: 0.07, align: 'center' },
-  { key: 'item', label: 'Checklist item', width: 0.5 },
-  { key: 'response', label: 'Response', width: 0.43 },
+  { key: 'no', label: '#', width: 0.05, align: 'center' },
+  { key: 'item', label: 'Checklist item', width: 0.22 },
+  { key: 'action_performance', label: 'Action performance', width: 0.15 },
+  { key: 'current_value', label: 'Current Value', width: 0.12 },
+  { key: 'after_repair', label: 'After Repair', width: 0.1, align: 'center' },
+  { key: 'findings', label: 'Findings', width: 0.18 },
+  { key: 'corrective_action', label: 'Corrective action', width: 0.18 },
 ]
 
 function hasChecklistAnswer(value) {
@@ -268,8 +278,42 @@ function checklistResponse(field, value) {
   return displayText(value)
 }
 
+function checklistExtraDisplay(column, value) {
+  if (column.valueType === 'boolean') {
+    if (value === true) return 'Yes'
+    if (value === false) return 'No'
+    return '—'
+  }
+  if (!hasChecklistAnswer(value)) return '—'
+  return displayText(value)
+}
+
+function checklistRowExtras(fieldId, answers) {
+  const extras = {}
+  for (const column of CHECKLIST_EXTRA_COLUMNS) {
+    extras[column.key] = checklistExtraDisplay(column, checklistExtraValue(answers, fieldId, column.key))
+  }
+  return extras
+}
+
+function checklistFieldOrExtrasFilled(field, answers) {
+  if (isChecklistFieldAnswered(field, answers[field.id])) return true
+  return CHECKLIST_EXTRA_COLUMNS.some((column) => {
+    const key = checklistExtraKey(field.id, column.key)
+    if (!key) return false
+    const value = answers[key]
+    if (column.valueType === 'boolean') return value === true || value === false
+    return hasChecklistAnswer(value)
+  })
+}
+
 function checklistFieldName(field) {
   return String(field.name || field.label || prettyLabel(field.id) || 'Item')
+}
+
+function hasChecklistStoredValue(key, value) {
+  if (isChecklistExtraKey(key) && (value === true || value === false)) return true
+  return hasChecklistAnswer(value)
 }
 
 /** Same grouping the checklist form uses on screen: sections in order, fields in order. */
@@ -306,7 +350,7 @@ function checklistSection(snapshot, values, { label }) {
   const all = groups.flatMap((group) => group.fields)
   if (!all.length) return null
   const answers = values && typeof values === 'object' ? values : {}
-  const done = all.filter((field) => isChecklistFieldAnswered(field, answers[field.id])).length
+  const done = all.filter((field) => checklistFieldOrExtrasFilled(field, answers)).length
   if (!done) return null
 
   let index = 0
@@ -318,7 +362,8 @@ function checklistSection(snapshot, values, { label }) {
       return {
         no: String(index),
         item: checklistFieldName(field),
-        response: checklistResponse(field, answers[field.id]),
+        action_performance: checklistResponse(field, answers[field.id]),
+        ...checklistRowExtras(field.id, answers),
       }
     }),
   }))
@@ -420,7 +465,7 @@ function workOrderChecklistValues(order) {
     const dayValues = log.field_snapshot?.checklist_values
     if (!dayValues || typeof dayValues !== 'object') continue
     for (const [key, value] of Object.entries(dayValues)) {
-      if (hasChecklistAnswer(value)) merged[key] = value
+      if (hasChecklistStoredValue(key, value)) merged[key] = value
     }
   }
   return merged
@@ -438,6 +483,56 @@ export function checklistSections(request, order) {
     orderSection = checklistSection(snapshot, workOrderChecklistValues(order), { label: 'Work order checklist' })
   }
   return [requestSection, orderSection].filter(Boolean)
+}
+
+/**
+ * Assemble WO PDF body sections. PM work orders omit embedded checklist pages
+ * (those ship as a separate annexure PDF).
+ */
+export function workOrderPdfSections(request, order, { includeAsset = true, statuses = [], companyCurrency = '' } = {}) {
+  const embedChecklist = order?.source_type !== 'preventive_maintenance'
+  return [
+    ...workRequestSections(request),
+    ...workOrderSections(order, { includeAsset, statuses, companyCurrency }),
+    ...(embedChecklist ? checklistSections(request, order) : []),
+  ]
+}
+
+/**
+ * Standalone PM checklist annexure document (no WO body). Caller adds letterhead.
+ */
+export function buildWorkOrderChecklistAnnexureDocument(order) {
+  if (!order) throw httpError('Work order not found.', 404)
+  const snapshot = checklistGroups(order.checklist_snapshot).length
+    ? order.checklist_snapshot
+    : null
+  const checklist = checklistSection(snapshot, workOrderChecklistValues(order), {
+    label: 'Annexure — PM Checklist',
+  })
+  if (!checklist) {
+    throw httpError('The checklist annexure is available after the inspection checklist is saved.', 409)
+  }
+
+  const woNumber = order.wo_number || 'work-order'
+  const cover = {
+    heading: 'PM checklist annexure',
+    lines: compact([
+      line('Work order', woNumber),
+      maybeLine('Status', prettyStatus(order.status)),
+      maybeLine('Checklist', snapshot?.name),
+      maybeLine('Asset', order.equipment?.name || order.equipment?.equipment_name),
+      maybeLine('Asset code', order.equipment?.code || order.equipment?.tag_number),
+    ]),
+  }
+
+  return {
+    title: `${woNumber} — ${snapshot?.name || 'PM checklist'}`,
+    filename: `${woNumber}-checklist-annexure.pdf`,
+    sections: [
+      cover,
+      { ...checklist, pageBreakBefore: true },
+    ],
+  }
 }
 
 function timelineLines(events) {
@@ -800,7 +895,7 @@ function writeTable(doc, table) {
 
   drawHeader()
   for (const row of table.rows || []) {
-    const heights = cols.map((col) => cellHeight(doc, row[col.key], col.width))
+    const heights = cols.map((col) => cellHeight(doc, displayText(row[col.key]), col.width))
     const rowH = Math.max(...heights)
     const bottom = doc.page.height - doc.page.margins.bottom
     if (doc.y + rowH > bottom) {
@@ -1003,12 +1098,21 @@ async function loadWorkOrderDocument(orgId, id) {
   return {
     title: order.wo_number || 'Work order',
     filename: `${order.wo_number || 'work-order'}.pdf`,
-    sections: [
-      ...workRequestSections(request),
-      ...workOrderSections(order, { includeAsset: !request, statuses: woStatuses, companyCurrency }),
-      ...checklistSections(request, order),
-    ],
+    sections: workOrderPdfSections(request, order, {
+      includeAsset: !request,
+      statuses: woStatuses,
+      companyCurrency,
+    }),
   }
+}
+
+async function loadWorkOrderChecklistAnnexure(orgId, id) {
+  const order = await loadWorkOrderRecord(orgId, id, { requireCompleted: true })
+  if (!order) throw httpError('Work order not found.', 404)
+  if (order.source_type !== 'preventive_maintenance') {
+    throw httpError('Checklist annexure is only available for preventive maintenance work orders.', 404)
+  }
+  return buildWorkOrderChecklistAnnexureDocument(order)
 }
 
 async function loadOrgCurrency(orgId) {
@@ -1109,6 +1213,10 @@ async function buildRecordDocument(orgId, moduleKey, id) {
 
 export async function buildRecordPdf(orgId, moduleKey, id) {
   return withLetterhead(orgId, await buildRecordDocument(orgId, moduleKey, id))
+}
+
+export async function buildWorkOrderChecklistAnnexurePdf(orgId, id) {
+  return withLetterhead(orgId, await loadWorkOrderChecklistAnnexure(orgId, id))
 }
 
 export function sendRecordPdf(res, document) {

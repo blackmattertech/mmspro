@@ -1,4 +1,5 @@
 import { formatCalendarDate, formatDisplayDateTime } from './displayDate.js'
+import { plainTextFromRich } from './richText.js'
 
 export const UNIFIED_REPORT_KEY = 'logs'
 export const WORK_REQUEST_REPORT_KEY = 'work-requests'
@@ -1100,9 +1101,9 @@ export function formatReportValue(columnId, value) {
   }
   if (columnId === 'breakdown_duration_hours' || columnId === 'vendor_expense' || columnId === 'labour_count') {
     const n = Number(value)
-    return Number.isFinite(n) ? String(n) : String(value)
+    return Number.isFinite(n) ? String(n) : plainTextFromRich(value)
   }
-  return String(value)
+  return plainTextFromRich(value)
 }
 
 function clampHour(value) {
