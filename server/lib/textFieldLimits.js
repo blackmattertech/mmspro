@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '../services/supabase.js'
+import { looksLikeHtml, plainTextFromRich, RICH_TEXT_STORAGE_MAX, richTextLength } from './richText.js'
 
 export const TEXT_FIELD_LIMIT_MIN = 10
 export const TEXT_FIELD_LIMIT_MAX = 20000
@@ -174,8 +175,14 @@ export function clipToLimit(limits, fieldKey, value, { soft = false } = {}) {
   if (value == null) return value
   const text = String(value)
   const max = getLimit(limits, fieldKey)
-  if (!max || text.length <= max) return text
-  if (soft) return text.slice(0, max)
+  if (!max) return text
+  const isRich = looksLikeHtml(text)
+  const visibleLen = isRich ? richTextLength(text) : text.length
+  if (visibleLen <= max && (!isRich || text.length <= RICH_TEXT_STORAGE_MAX)) return text
+  if (soft) {
+    const plain = isRich ? plainTextFromRich(text) : text
+    return plain.slice(0, max)
+  }
   throw httpError(`${limitFieldLabel(fieldKey)}: character exceeds`)
 }
 

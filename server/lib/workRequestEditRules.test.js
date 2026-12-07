@@ -88,3 +88,23 @@ test('change message lists from and to values', () => {
   )
   assert.equal(formatChangeMessage('x', []), '')
 })
+
+test('diffWorkRequestFields strips rich-text HTML before diffing and clipping', () => {
+  const same = diffWorkRequestFields(
+    { problem_description: '<p>Seal leak</p>' },
+    { problem_description: 'Seal leak' },
+  )
+  assert.equal(same.length, 0)
+
+  const changed = diffWorkRequestFields(
+    { problem_description: '<p>Old <strong>issue</strong></p>' },
+    { problem_description: '<p>New <em>fix</em></p>' },
+  )
+  assert.equal(changed.length, 1)
+  assert.equal(changed[0].from, 'Old issue')
+  assert.equal(changed[0].to, 'New fix')
+  assert.equal(
+    formatChangeMessage('Request edited.', changed),
+    'Request edited. Detailed description: Old issue → New fix',
+  )
+})

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url'
 import Mailjet from 'node-mailjet'
 import { getPublicAppUrl } from '../lib/appUrl.js'
 import { resolveEmailConfig } from '../lib/platformIntegrations.js'
+import { plainTextFromRich } from '../lib/richText.js'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 
@@ -176,17 +177,17 @@ export const sendNotificationEmail = ({
   details = [],
   subject,
 }) => {
-  const summary = String(body || '').trim()
-  const quote = String(message || '').trim()
+  const summary = plainTextFromRich(body)
+  const quote = plainTextFromRich(message)
   const detailList = (Array.isArray(details) ? details : [])
     .map((row) => ({
       label: String(row?.label || '').trim(),
-      value: row?.value == null ? '' : String(row.value).trim(),
+      value: row?.value == null ? '' : plainTextFromRich(row.value),
     }))
     .filter((row) => row.label && row.value)
   const shortDescription = detailList.find((row) => /^short description$/i.test(row.label))?.value || ''
-  const emailSubject = String(subject || title || 'MMS PRO notification').trim() || 'MMS PRO notification'
-  const safeTitle = escapeHtml(title || 'MMS PRO notification')
+  const emailSubject = plainTextFromRich(subject || title || 'MMS PRO notification') || 'MMS PRO notification'
+  const safeTitle = escapeHtml(plainTextFromRich(title) || 'MMS PRO notification')
   const safeBody = summary && summary !== quote ? escapeHtml(summary) : ''
   const safeShort = shortDescription && shortDescription !== summary && shortDescription !== quote
     ? escapeHtml(shortDescription)
