@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import QRCode from 'qrcode'
 
 function escapeHtml(value) {
   return String(value || '').replace(/[&<>"']/g, (ch) => ({
@@ -66,20 +65,27 @@ export default function EquipmentQrCode({ value, caption, fileName = 'asset-qr',
   useEffect(() => {
     if (!value) {
       setDataUrl('')
+      setError(null)
       return undefined
     }
     let cancelled = false
-    QRCode.toDataURL(value, {
-      width: 280,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#000000', light: '#ffffff' },
-    })
+
+    setError(null)
+    import('qrcode')
+      .then((mod) => {
+        const QRCode = mod?.default || mod
+        return QRCode.toDataURL(value, {
+          width: 280,
+          margin: 2,
+          errorCorrectionLevel: 'M',
+          color: { dark: '#000000', light: '#ffffff' },
+        })
+      })
       .then((url) => {
         if (!cancelled) setDataUrl(url)
       })
       .catch((err) => {
-        if (!cancelled) setError(err.message || 'Could not draw the QR code')
+        if (!cancelled) setError(err?.message || 'Could not draw the QR code')
       })
     return () => { cancelled = true }
   }, [value])

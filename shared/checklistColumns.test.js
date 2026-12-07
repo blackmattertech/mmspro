@@ -56,3 +56,4 @@ test('isChecklistExtraKey detects only known derived keys', () => {
   assert.equal(isChecklistExtraKey('f1::unknown'), false)
   assert.equal(isChecklistExtraKey('::findings'), false)
 })
+

@@ -22,26 +22,8 @@ import FormLabel from '../shared/FormLabel'
 import EmployeeAvatar from '../company/EmployeeAvatar'
 import FilterableSelect from '../ui/FilterableSelect'
 import { SYSTEM_FIELD_OPTIONS } from '../../lib/systemFieldFallback'
+import { workCenterSelectOptions } from '../../lib/workCenterOptions'
 import '../company/CompanyShared.css'
-
-function workCenterSelectOptions(rows, currentValue) {
-  const seen = new Set()
-  const options = []
-  for (const row of rows || []) {
-    const name = String(row?.name || '').trim()
-    if (!name || seen.has(name.toLowerCase())) continue
-    seen.add(name.toLowerCase())
-    options.push({
-      value: name,
-      label: row.code ? `${name} (${row.code})` : name,
-    })
-  }
-  const current = String(currentValue || '').trim()
-  if (current && !seen.has(current.toLowerCase())) {
-    options.unshift({ value: current, label: current })
-  }
-  return options
-}
 
 export default function WorkOrderAssignmentActions({ detail, onUpdated, readOnly = false }) {
   const actions = detail?.assignment_actions || {}

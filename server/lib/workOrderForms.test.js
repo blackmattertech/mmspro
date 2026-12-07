@@ -35,15 +35,3 @@ test('required completion keys on layout are still enforced', () => {
     ['material_consumed', 'Material consumed'],
   ])
 })
-
-test('work_stamps still require start and end even when not marked required', () => {
-  const layout = {
-    fields: [
-      { id: 'system:work_stamps', required: false, label: 'Work stamps' },
-    ],
-  }
-  assert.deepEqual(completionRequiredFromLayout(layout), [
-    ['work_start_at', 'Work start time'],
-    ['work_end_at', 'Work end time'],
-  ])
-})

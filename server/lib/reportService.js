@@ -1063,20 +1063,36 @@ export async function getReportFilterOptions(orgId, session, { reportKey } = {})
   const isVendorActivity = reportKey === 'vendor-activity'
   const isSupportSummary = reportKey === 'support-ticket-summary'
   const loadVendors = isAssetCost || isWarrantyExpiry || isVendorActivity
+
+  // Guardrails: filter-option catalogs can become extremely large for big orgs.
+  // These caps keep "ready report configure" responsive while preserving response shapes.
+  const MAX_FILTER_DEPARTMENTS = 500
+  const MAX_FILTER_EMPLOYEES = 500
+
+  let departmentsQuery = supabaseAdmin
+    .from('departments')
+    .select('id, name, location_id, all_locations, is_active')
+    .eq('org_id', orgId)
+    .eq('is_active', true)
+    .order('name')
+    .limit(MAX_FILTER_DEPARTMENTS)
+
+  let employeesQuery = supabaseAdmin
+    .from('org_employees')
+    .select('id, name, profile_id, location_id, is_active')
+    .eq('org_id', orgId)
+    .eq('is_active', true)
+    .order('name')
+
+  if (locationId) {
+    employeesQuery = employeesQuery.eq('location_id', locationId)
+  }
+  employeesQuery = employeesQuery.limit(MAX_FILTER_EMPLOYEES)
+
   const [locations, departmentsResult, employeesResult, statuses, jobNatures, equipment, catalogFields, activityTypesResult, pmPlansResult, vendorsResult, taskCategoriesResult, taskPrioritiesResult, supportAssigneesResult] = await Promise.all([
     loadLocations(orgId, locationId),
-    supabaseAdmin
-      .from('departments')
-      .select('id, name, location_id, all_locations, is_active')
-      .eq('org_id', orgId)
-      .eq('is_active', true)
-      .order('name'),
-    supabaseAdmin
-      .from('org_employees')
-      .select('id, name, profile_id, location_id, is_active')
-      .eq('org_id', orgId)
-      .eq('is_active', true)
-      .order('name'),
+    departmentsQuery,
+    employeesQuery,
     listOrgStatuses(orgId, statusEntity, { includeInactive: true }),
     resolveJobNatureChoiceList(orgId),
     loadEquipmentCatalog(orgId, locationId),

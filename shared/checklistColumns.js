@@ -34,3 +34,4 @@ export function isChecklistExtraKey(key) {
   if (sep <= 0) return false
   return EXTRA_KEYS.has(text.slice(sep + CHECKLIST_EXTRA_KEY_SEP.length))
 }
+

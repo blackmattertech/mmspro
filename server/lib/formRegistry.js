@@ -263,7 +263,7 @@ const PM_PLAN = form('pm.plan', 'PM plan', [
     field('name', 'Name', { required: true }),
     field('department_id', 'Department', { type: 'dropdown', required: true }),
     field('activity_type_id', 'Activity type', { type: 'dropdown', required: true }),
-    field('work_center', 'Work center', { required: true }),
+    field('work_center', 'Work center', { type: 'dropdown', required: true }),
     field('priority', 'Priority', { required: true }),
     field('status', 'Status', { required: true }),
     field('location_id', 'Location', { type: 'dropdown' }),

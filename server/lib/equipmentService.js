@@ -934,7 +934,8 @@ export async function listEquipmentColumnValues(orgId, fieldId) {
       .from('equipment_values')
       .select('value_text, value_json')
       .eq('org_id', orgId)
-      .eq('field_id', fieldId),
+      .eq('field_id', fieldId)
+      .limit(5000),
   ])
   if (childError) throw childError
   if (valueError) throw valueError
@@ -956,7 +957,7 @@ export async function listEquipmentColumnValues(orgId, fieldId) {
     if (Array.isArray(list)) list.forEach(push)
   }
   values.sort((a, b) => a.localeCompare(b))
-  return values
+  return values.slice(0, 500)
 }
 
 export async function ensureEquipmentQrCodes(orgId, rows) {

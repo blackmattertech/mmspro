@@ -2,7 +2,6 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
-import { VitePWA } from 'vite-plugin-pwa'
 
 const SW_TEMPLATE = resolve(__dirname, 'public/firebase-messaging-sw.template.js')
 const SW_OUTPUT = resolve(__dirname, 'public/firebase-messaging-sw.js')
@@ -142,18 +141,6 @@ export default defineConfig(({ mode }) => {
           writeFileSync(resolve(__dirname, 'dist/firebase-messaging-sw.js'), serviceWorkerContent)
         },
       },
-      VitePWA({
-        disable: true,
-        registerType: 'autoUpdate',
-        injectRegister: false,
-        strategies: 'injectManifest',
-        srcDir: 'public',
-        filename: 'firebase-messaging-sw.js',
-        manifest: false,
-        injectManifest: {
-          injectionPoint: undefined,
-        },
-      }),
     ],
     build: {
       rollupOptions: {

@@ -3,6 +3,7 @@ import { useBackdropClose } from '../../hooks/useBackdropClose'
 import { useDepartments } from '../../hooks/useDepartments'
 import { useLocations } from '../../hooks/useLocations'
 import { useEmployees } from '../../hooks/useEmployees'
+import { useMasterOptions } from '../../hooks/useMasterOptions'
 import { usePermissions } from '../../hooks/usePermissions'
 import { useProfile } from '../../hooks/useProfile'
 import { getEquipment } from '../../lib/api-equipment'
@@ -44,6 +45,7 @@ import TemplatesButton from '../templates/TemplatesButton'
 import AssetPickerField from '../forms/AssetPickerField'
 import { resolveFormActors, validateRepeatableGroups } from '../../lib/formFillership'
 import { formFromPlan } from '../../lib/pmPlanModalForm'
+import { workCenterSelectOptions } from '../../lib/workCenterOptions'
 import { useAuth } from '../../hooks/useAuth'
 import '../company/CompanyShared.css'
 import '../workrequests/WorkRequests.css'
@@ -141,6 +143,13 @@ export default function PmPlanModal({ plan, saving, onClose, onSave, onApplyTemp
   const selectedLocationId = form.location_id || extras.values?.[masterId('locations')] || ''
   const { departments } = useDepartments()
   const { locations } = useLocations()
+  const { options: workCenterRows, loading: workCentersLoading } = useMasterOptions('work_centers', {
+    locationId: selectedLocationId || undefined,
+  })
+  const workCenterOptions = useMemo(
+    () => workCenterSelectOptions(workCenterRows, form.work_center),
+    [workCenterRows, form.work_center],
+  )
   const { employees } = useEmployees({
     departmentId: selectedDepartmentId || undefined,
     locationId: selectedLocationId || undefined,
@@ -710,35 +719,35 @@ export default function PmPlanModal({ plan, saving, onClose, onSave, onApplyTemp
         </div>
       )}
 
-      <div className="company-form__grid company-form__grid--2">
-        {usesCalendar && (
-          <>
-            <label className="company-form__field" id="pm-field-start-date">
-              <span className="company-form__label">Start date *</span>
-              <DateField value={form.start_date} onChange={(value) => setField('start_date', value)} />
+      {usesCalendar && (
+        <div className="company-form__grid company-form__grid--2">
+          <label className="company-form__field" id="pm-field-start-date">
+            <span className="company-form__label">Start date *</span>
+            <DateField value={form.start_date} onChange={(value) => setField('start_date', value)} />
+          </label>
+          {isRecurring ? (
+            <label className="company-form__field">
+              <span className="company-form__label">End date</span>
+              <DateField
+                value={form.never_ends ? '' : form.end_date}
+                onChange={(value) => setField('end_date', value)}
+                disabled={form.never_ends}
+              />
             </label>
-            {isRecurring ? (
-              <>
-                <label className="company-form__field">
-                  <span className="company-form__label">End date</span>
-                  <DateField
-                    value={form.never_ends ? '' : form.end_date}
-                    onChange={(value) => setField('end_date', value)}
-                    disabled={form.never_ends}
-                  />
-                </label>
-                <div className="company-form__field">
-                  <span className="company-form__label">Never ends</span>
-                  <GooToggle
-                    checked={form.never_ends}
-                    onChange={(checked) => setField('never_ends', checked)}
-                    ariaLabel="Never ends"
-                  />
-                </div>
-              </>
-            ) : null}
-          </>
-        )}
+          ) : null}
+        </div>
+      )}
+      <div className="pm-schedule-footer">
+        {usesCalendar && isRecurring ? (
+          <div className="company-form__field">
+            <span className="company-form__label">Never ends</span>
+            <GooToggle
+              checked={form.never_ends}
+              onChange={(checked) => setField('never_ends', checked)}
+              ariaLabel="Never ends"
+            />
+          </div>
+        ) : null}
         <label className="company-form__field">
           <span className="company-form__label">Grace period (days)</span>
           <input
@@ -895,13 +904,16 @@ export default function PmPlanModal({ plan, saving, onClose, onSave, onApplyTemp
                 }
                 if (key === 'work_center') {
                   return (
-                    <label key={key} className={className}>
-                      <FormLabel fieldType="text" limit={masterFieldLimit('name')}>Work center</FormLabel>
-                      <SpellcheckInput
-                        className="company-form__input"
+                    <label key={key} className={className} id="pm-field-work-center">
+                      <span className="company-form__label">Work center</span>
+                      <FilterableSelect
                         value={form.work_center}
-                        onChange={(e) => setField('work_center', e.target.value)}
-                        maxLength={masterFieldLimit('name')}
+                        onChange={(value) => setField('work_center', value)}
+                        options={workCenterOptions}
+                        getOptionValue={(row) => row.value}
+                        getOptionLabel={(row) => row.label}
+                        placeholder={workCentersLoading ? 'Loading…' : 'Select work center'}
+                        disabled={saving || workCentersLoading}
                       />
                     </label>
                   )
@@ -1019,10 +1031,14 @@ export default function PmPlanModal({ plan, saving, onClose, onSave, onApplyTemp
               {isVisible('work_center') && (
               <label className={fieldClass('work_center')} id="pm-field-work-center">
                 <span className="company-form__label">Work center *</span>
-                <SpellcheckInput
-                  className="company-form__input"
+                <FilterableSelect
                   value={form.work_center}
-                  onChange={(e) => setField('work_center', e.target.value)}
+                  onChange={(value) => setField('work_center', value)}
+                  options={workCenterOptions}
+                  getOptionValue={(row) => row.value}
+                  getOptionLabel={(row) => row.label}
+                  placeholder={workCentersLoading ? 'Loading…' : 'Select work center'}
+                  disabled={saving || workCentersLoading}
                 />
               </label>
               )}

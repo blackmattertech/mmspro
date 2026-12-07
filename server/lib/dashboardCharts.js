@@ -730,7 +730,7 @@ async function loadLocationBreakdown(orgId, locationId, locations) {
     .from('manual_work_orders')
     .select('assigned_location_id')
     .eq('org_id', orgId)
-    .limit(8000)
+    .limit(3000)
   if (locationId) query = query.eq('assigned_location_id', locationId)
   const { data, error } = await query
   if (error) throw error
@@ -960,7 +960,7 @@ async function loadRequestBreakdown(orgId, locations) {
     .from('work_requests')
     .select('job_nature, request_type, order_to:departments!work_requests_order_to_department_id_fkey(location_id)')
     .eq('org_id', orgId)
-    .limit(3000)
+    .limit(1500)
   if (error) throw error
   const names = new Map((locations || []).map((loc) => [loc.id, loc.name]))
   const categories = topCounts(data, (row) => {
@@ -980,7 +980,7 @@ async function loadPmFrequency(orgId, locationId) {
     .from('pm_plans')
     .select('schedule_type, working_shift')
     .eq('org_id', orgId)
-    .limit(3000)
+    .limit(1500)
   if (locationId) query = query.eq('location_id', locationId)
   const { data, error } = await query
   if (error) throw error
@@ -1006,7 +1006,7 @@ async function loadWarrantyExtras(orgId) {
     .from('warranties')
     .select('warranty_end, vendor, vendor_record:vendor_id(name)')
     .eq('org_id', orgId)
-    .limit(3000)
+    .limit(1500)
   if (error) throw error
   const today = utcToday()
   const months = []
@@ -1040,7 +1040,7 @@ async function loadAssetBreakdown(orgId, locationId, locations) {
     .from('equipment')
     .select('id, is_active, location_id, departments(name), org_locations(name)')
     .eq('org_id', orgId)
-    .limit(3000)
+    .limit(1500)
   if (locationId) equipmentQuery = equipmentQuery.eq('location_id', locationId)
   let openQuery = supabaseAdmin
     .from('manual_work_orders')
@@ -1048,7 +1048,7 @@ async function loadAssetBreakdown(orgId, locationId, locations) {
     .eq('org_id', orgId)
     .in('status', ['assigned', 'accepted', 'in_progress'])
     .not('equipment_id', 'is', null)
-    .limit(3000)
+    .limit(1500)
   if (locationId) openQuery = openQuery.eq('assigned_location_id', locationId)
   const [equipmentResult, openResult] = await Promise.all([equipmentQuery, openQuery])
   if (equipmentResult.error) throw equipmentResult.error
