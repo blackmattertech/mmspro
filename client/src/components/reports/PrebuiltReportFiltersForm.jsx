@@ -1,4 +1,6 @@
 import { useMemo } from 'react'
+import { useMasterOptions } from '../../hooks/useMasterOptions'
+import { workCenterSelectOptions } from '../../lib/workCenterOptions'
 import FilterableSelect from '../ui/FilterableSelect'
 import './PrebuiltGenerateModal.css'
 import './PrebuiltReportFiltersForm.css'
@@ -82,6 +84,14 @@ export default function PrebuiltReportFiltersForm({
   className = '',
 }) {
   const enabled = useMemo(() => new Set(report?.filters || []), [report])
+  const needsWorkCenter = enabled.has('work_center')
+  const { options: workCenterRows, loading: workCentersLoading } = useMasterOptions('work_centers', {
+    enabled: needsWorkCenter,
+  })
+  const workCenterOptions = useMemo(
+    () => workCenterSelectOptions(workCenterRows, filters.work_center),
+    [workCenterRows, filters.work_center],
+  )
 
   const setField = (key, value) => {
     onChange?.({ ...filters, [key]: value })
@@ -189,14 +199,19 @@ export default function PrebuiltReportFiltersForm({
         </label>
       ) : null}
 
-      {enabled.has('work_center') ? (
+      {needsWorkCenter ? (
         <label className="prebuilt-generate-modal__field">
           <span>Work Center</span>
-          <input
-            type="text"
+          <FilterableSelect
             value={filters.work_center || ''}
-            onChange={(e) => setField('work_center', e.target.value)}
-            placeholder="All work centers"
+            onChange={(value) => setField('work_center', value)}
+            options={workCenterOptions}
+            getOptionValue={(row) => row.value}
+            getOptionLabel={(row) => row.label}
+            placeholder={workCentersLoading ? 'Loading…' : 'All work centers'}
+            emptyLabel="All work centers"
+            disabled={workCentersLoading}
+            allowEmpty
           />
         </label>
       ) : null}

@@ -15,6 +15,46 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Drop leftover vite-plugin-pwa / Workbox SWs that cache a stale shell (main.tsx). Keep Firebase messaging SW. -->
+    <script>
+      (function clearStalePwaWorkers() {
+        if (!('serviceWorker' in navigator)) return
+        var KEEP = /firebase-messaging-sw\.js(?:\?|$)/
+        var reloaded = false
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          return Promise.all(
+            regs.map(function (reg) {
+              var url = (reg.active && reg.active.scriptURL)
+                || (reg.waiting && reg.waiting.scriptURL)
+                || (reg.installing && reg.installing.scriptURL)
+                || ''
+              if (KEEP.test(url)) return null
+              return reg.unregister().then(function (ok) {
+                if (ok) reloaded = true
+              })
+            }),
+          )
+        }).then(function () {
+          if (!('caches' in window)) return null
+          return caches.keys().then(function (keys) {
+            return Promise.all(
+              keys.map(function (key) {
+                if (!/workbox|precache|vite-plugin-pwa|mmspro-precache/i.test(key)) return null
+                reloaded = true
+                return caches.delete(key)
+              }),
+            )
+          })
+        }).then(function () {
+          if (!reloaded) return
+          try {
+            if (sessionStorage.getItem('mmspro-pwa-sw-cleared')) return
+            sessionStorage.setItem('mmspro-pwa-sw-cleared', '1')
+          } catch (e) {}
+          location.reload()
+        }).catch(function () {})
+      })()
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

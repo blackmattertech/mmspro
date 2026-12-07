@@ -62,49 +62,40 @@ export async function importUoms(orgId, buffer) {
   for (const row of existing || []) byCode.set(lookupUomKey(row.code), row)
 
   const results = { created: 0, updated: 0, failed: 0, errors: [] }
+  const upsertByCode = new Map()
+
   for (const { rowNumber, rowValues } of rows) {
     try {
       const parsed = parseUomBulkRow(rowValues)
-      const current = byCode.get(parsed.code)
-      if (current) {
-        const { error: updateError } = await supabaseAdmin
-          .from('org_uoms')
-          .update({
-            name: parsed.name,
-            category: parsed.category,
-            is_active: parsed.is_active,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', current.id)
-          .eq('org_id', orgId)
-        if (updateError) throw updateError
-        byCode.set(parsed.code, { ...current, ...parsed })
-        results.updated += 1
-      } else {
-        const { data, error: insertError } = await supabaseAdmin
-          .from('org_uoms')
-          .insert({
-            org_id: orgId,
-            code: parsed.code,
-            name: parsed.name,
-            category: parsed.category,
-            is_active: parsed.is_active,
-          })
-          .select('id, code, name, category, is_active')
-          .single()
-        if (insertError) {
-          if (insertError.code === '23505') {
-            throw Object.assign(new Error('This UOM code already exists'), { status: 400 })
-          }
-          throw insertError
-        }
-        byCode.set(parsed.code, data)
-        results.created += 1
-      }
+      const key = parsed.code
+      const current = byCode.get(key)
+
+      // Preserve created vs updated semantics based on whether the row existed at first sight.
+      if (current) results.updated += 1
+      else results.created += 1
+
+      // Ensure repeated codes within the same import become "updated".
+      byCode.set(key, { ...(current || {}), ...parsed })
+
+      upsertByCode.set(key, {
+        org_id: orgId,
+        code: key,
+        name: parsed.name,
+        category: parsed.category,
+        is_active: parsed.is_active,
+      })
     } catch (err) {
       results.failed += 1
       results.errors.push({ row: rowNumber, message: err.message || 'Could not import this row' })
     }
+  }
+
+  if (upsertByCode.size) {
+    const upsertRows = [...upsertByCode.values()]
+    const { error: upsertError } = await supabaseAdmin
+      .from('org_uoms')
+      .upsert(upsertRows, { onConflict: 'org_id,code' })
+    if (upsertError) throw upsertError
   }
 
   const parts = []

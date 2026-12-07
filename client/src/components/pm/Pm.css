@@ -23,6 +23,11 @@
   box-shadow: none;
 }
 
+.pm-plan-page .company-modal__header {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
 .pm-plan-page .company-modal__header h2 {
   flex: 1;
   text-align: center;
@@ -77,8 +82,17 @@
 .pm-plan-page .company-modal__form,
 .pm-plan-page .pm-plan-form {
   align-self: center;
-  padding: 20px 0 28px;
-  gap: 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 8px 0 4px;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+/* The card must keep its full height. Shrinking it inside the fixed page
+   clips the last fields, and the form never overflows so it cannot scroll. */
+.pm-plan-page .pm-plan-form > .wr-form-section {
+  flex: 0 0 auto;
 }
 
 /* Same section cards / field chrome as work-request create (wr-form-section). */
@@ -102,7 +116,9 @@
 }
 
 .pm-plan-page .pm-schedule-block {
-  margin-top: 12px;
+  margin-top: 4px;
+  padding: 10px 12px;
+  gap: 10px;
 }
 
 .pm-modal .wr-asset-sections .wr-asset-grid {
@@ -155,7 +171,16 @@
 
 .pm-plan-page .pm-steps {
   width: min(1100px, calc(100% - 48px));
-  margin: 16px auto 8px;
+  margin: 8px auto 2px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.pm-schedule-footer {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 20px;
+  align-items: start;
 }
 
 .pm-steps__item {
@@ -1080,6 +1105,12 @@ button.wo-page__tab {
   font-size: 14px;
   font-weight: 600;
   color: var(--color-dark-navy);
+}
+
+@media (max-width: 1024px) {
+  .pm-schedule-footer {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 768px) {

@@ -60,6 +60,11 @@ const PlainSpellcheckInput = forwardRef(function PlainSpellcheckInput({
   const minRows = Number(rows) > 0 ? Number(rows) : (multiline || (hasLimit && limit > 120) ? 3 : 1)
 
   const handleFocus = (event) => {
+    // Only "arm" spellcheck when the control is editable; otherwise loading the dictionary on focus is wasted work.
+    if (disabled || readOnly) {
+      onFocus?.(event)
+      return
+    }
     setArmed(true)
     preloadSpellchecker()
     onFocus?.(event)
