@@ -10,10 +10,12 @@ const dir = dirname(fileURLToPath(import.meta.url))
 describe('reportService rich text', () => {
   it('imports plainTextFromRich for WO/WR report row mapping', () => {
     const src = readFileSync(join(dir, 'reportService.js'), 'utf8')
-    assert.match(
-      src,
-      /import\s*\{[^}]*\bplainTextFromRich\b[^}]*\}\s*from\s*['"]\.\/richText\.js['"]/,
-      'reportService.js must import plainTextFromRich; otherwise wo-completion and related reports throw ReferenceError at runtime',
+    const importRe = /import\s*\{[^}]*\bplainTextFromRich\b[^}]*\}\s*from\s*['"]\.\/richText\.js['"]/g
+    const imports = src.match(importRe) || []
+    assert.equal(
+      imports.length,
+      1,
+      `reportService.js must import plainTextFromRich exactly once (found ${imports.length}); duplicate ESM imports crash Vercel with SyntaxError`,
     )
     assert.match(src, /plainTextFromRich\(/)
   })
