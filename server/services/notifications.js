@@ -466,14 +466,22 @@ export async function deliverNotifyUsers(userIds, payload) {
   await Promise.all(ids.map((id) => notifyUser(id, payload)))
 }
 
+/** Vercel never runs BullMQ workers; queued jobs only drain when an external worker is declared. */
+function hasNotificationWorker() {
+  if (!process.env.VERCEL) return true
+  return process.env.EXTERNAL_BULLMQ_WORKER === 'true'
+}
+
 export async function notifyUsers(userIds, payload) {
   const ids = [...new Set((userIds || []).filter(Boolean))]
   if (!ids.length) return
-  try {
-    const job = await enqueueNotifyUsersJob({ userIds: ids, payload })
-    if (job) return
-  } catch (err) {
-    console.warn('[notifications] BullMQ enqueue failed — in-process fallback:', err.message)
+  if (hasNotificationWorker()) {
+    try {
+      const job = await enqueueNotifyUsersJob({ userIds: ids, payload })
+      if (job) return
+    } catch (err) {
+      console.warn('[notifications] BullMQ enqueue failed — in-process fallback:', err.message)
+    }
   }
   runInBackground(async () => {
     await deliverNotifyUsers(ids, payload)
