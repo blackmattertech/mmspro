@@ -29,6 +29,7 @@ export default function ResetPassword() {
   const [showConfirm, setShowConfirm] = useState(false)
   const [ready, setReady] = useState(false)
   const [checking, setChecking] = useState(true)
+  const [pendingLink, setPendingLink] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
@@ -46,6 +47,7 @@ export default function ResetPassword() {
       if (event === 'PASSWORD_RECOVERY') {
         setReady(true)
         setChecking(false)
+        setPendingLink(null)
       }
     })
 
@@ -54,20 +56,11 @@ export default function ResetPassword() {
       const tokenHash = params.get('token_hash')
       const type = params.get('type') || 'recovery'
 
-      // App-hosted recovery links (dev ngrok / prod domain) bypass Supabase Site URL redirects.
+      // Do not verify on load. Outlook Safe Links and mail scanners open the
+      // URL first and would consume this one-time token before the user clicks.
       if (tokenHash) {
-        const { error: verifyError } = await supabase.auth.verifyOtp({
-          token_hash: tokenHash,
-          type,
-        })
         if (cancelled) return
-        if (verifyError) {
-          setError(verifyError.message || 'This reset link is invalid or has expired.')
-          setChecking(false)
-          return
-        }
-        window.history.replaceState({}, '', '/reset-password')
-        setReady(true)
+        setPendingLink({ tokenHash, type })
         setChecking(false)
         return
       }
@@ -85,6 +78,25 @@ export default function ResetPassword() {
       subscription.unsubscribe()
     }
   }, [])
+
+  const confirmResetLink = async () => {
+    if (!pendingLink || !supabase) return
+    setLoading(true)
+    setError(null)
+    const { error: verifyError } = await supabase.auth.verifyOtp({
+      token_hash: pendingLink.tokenHash,
+      type: pendingLink.type,
+    })
+    setLoading(false)
+    if (verifyError) {
+      setError(verifyError.message || 'This reset link is invalid or has expired.')
+      setPendingLink(null)
+      return
+    }
+    window.history.replaceState({}, '', '/reset-password')
+    setPendingLink(null)
+    setReady(true)
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -131,7 +143,22 @@ export default function ResetPassword() {
           </div>
 
           {checking ? (
-            <p className="login-card__subtitle">Verifying reset link…</p>
+            <p className="login-card__subtitle">Checking reset link…</p>
+          ) : pendingLink ? (
+            <>
+              <p className="login-card__subtitle">
+                Click continue to open this password link. It stays valid for 1 hour after the email is sent.
+              </p>
+              {error && <p className="login-form__error" role="alert">{error}</p>}
+              <button
+                type="button"
+                className="login-form__submit"
+                onClick={confirmResetLink}
+                disabled={loading}
+              >
+                {loading ? 'Opening link…' : 'Continue'}
+              </button>
+            </>
           ) : !ready ? (
             <>
               <p className="login-form__error" role="alert">
